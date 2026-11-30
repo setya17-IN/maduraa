@@ -90,6 +90,14 @@ describe('dashboard stats endpoint', () => {
     assert.match(calls[0].query, /stock <= \$1/);
   });
 
+  it('uses WIB day and month boundaries for transaction statistics', async () => {
+    await request();
+
+    assert.match(calls[0].query, /DATE_TRUNC\('day', NOW\(\) AT TIME ZONE 'Asia\/Jakarta'\)/);
+    assert.match(calls[0].query, /DATE_TRUNC\('month', NOW\(\) AT TIME ZONE 'Asia\/Jakarta'\)/);
+    assert.doesNotMatch(calls[0].query, /CURRENT_DATE/);
+  });
+
   it('rejects a missing token and invalid thresholds before querying stats', async () => {
     assert.equal((await request('', 'owner', false)).status, 401);
     for (const threshold of ['-1', '1001', '1.5', 'abc']) {
