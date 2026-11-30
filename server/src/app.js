@@ -12,14 +12,24 @@ import reportRoutes from './routes/reportRoutes.js';
 import errorHandler from './middlewares/errorHandler.js';
 
 const app = express();
+const allowedOrigins = new Set(
+  env.clientUrl
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+);
 
 app.use(helmet());
 app.set('trust proxy', false);
 app.use(express.json({ limit: '1mb' }));
 app.use(
   cors({
-    origin: env.clientUrl,
+    origin(origin, callback) {
+      callback(null, Boolean(origin && allowedOrigins.has(origin)));
+    },
     credentials: true,
+    allowedHeaders: ['Authorization', 'Content-Type'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   }),
 );
 

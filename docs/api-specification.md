@@ -128,7 +128,7 @@ Semua endpoint produk memerlukan Bearer token. Membuat, mengubah, dan menghapus 
 Query opsional: `page` (default `1`), `limit` (default `20`), `search` (mencari nama produk), dan `category_id`.
 
 Contoh: `GET /products?page=1&limit=20&search=kopi&category_id=<uuid>`.
-Pencarian nama bersifat case-insensitive dan partial match. `page` dan `limit` harus berupa bilangan positif; `limit` maksimal `100`.
+Pencarian nama bersifat case-insensitive dan partial match. Spasi di awal/akhir diabaikan; maksimal 100 karakter. Karakter `%`, `_`, dan `\` dicari sebagai karakter biasa, bukan wildcard. `category_id` harus UUID valid. `page` dan `limit` harus berupa bilangan positif; `limit` maksimal `100`.
 
 Response `200` memiliki `data` berupa array produk (termasuk `category_name`) serta metadata pagination:
 
@@ -172,6 +172,7 @@ Request `POST /products` (nama dan `selling_price` wajib):
 ```
 
 Untuk `PUT`, kirim satu atau lebih field yang ingin diubah dari daftar field tersebut. Field yang tidak dikirim tidak diubah.
+Nama produk di-trim dan wajib berisi 1–150 karakter. `unit`, jika dikirim, harus berupa string 1–50 karakter setelah trim. `image_url`, jika dikirim, harus URL `http`/`https` yang valid atau `null`.
 
 ### Mengunggah gambar produk
 
@@ -226,14 +227,40 @@ Request:
 
 ## Dashboard dan laporan
 
-Kedua endpoint memerlukan Bearer token dan role `owner`.
+`/dashboard/summary` dan laporan memerlukan Bearer token dan role `owner`. `/dashboard/stats` memerlukan Bearer token dan dapat diakses role `owner` maupun `cashier`.
 
 | Method | Endpoint             | Fungsi                                                                              |
 | ------ | -------------------- | ----------------------------------------------------------------------------------- |
 | GET    | `/dashboard/summary` | Ringkasan omzet, transaksi, keuntungan perkiraan, produk terlaris, dan stok menipis |
+| GET    | `/dashboard/stats`   | Agregat produk, stok, nilai inventaris, kategori, dan penjualan hari/bulan ini      |
 | GET    | `/reports/sales`     | Ringkasan laporan penjualan dengan filter periode                                   |
 
 Dashboard response `data` memuat `today_revenue`, `month_revenue`, `today_transactions`, `month_profit_estimate`, `top_products`, dan `low_stock_products`.
+
+`GET /dashboard/stats` menerima query opsional `low_stock_threshold` (default `10`, integer `0`–`1000`). Response `data` memuat `total_products`, `total_stock`, `inventory_value`, `out_of_stock`, `low_stock`, `total_categories`, `today_transactions`, `today_sales`, `month_transactions`, dan `month_sales`. Contoh berikut adalah hasil curl lokal.
+
+Contoh response nyata dari `curl -H "Authorization: Bearer <token>" http://localhost:5000/api/v1/dashboard/stats`:
+
+```json
+{
+  "status": "success",
+  "message": "Statistik dashboard berhasil diambil",
+  "data": {
+    "total_products": 17,
+    "total_stock": 340,
+    "inventory_value": 5392500,
+    "out_of_stock": 8,
+    "low_stock": 0,
+    "total_categories": 6,
+    "today_transactions": 0,
+    "today_sales": 0,
+    "month_transactions": 0,
+    "month_sales": 0
+  }
+}
+```
+
+Validasi threshold yang gagal membalas `400` dengan pesan `low_stock_threshold harus berupa bilangan bulat antara 0 dan 1000`. CORS membaca whitelist dari `CLIENT_URL`; beberapa origin dipisahkan koma, origin lain tidak menerima header `Access-Control-Allow-Origin`, dan request tanpa `Origin` tetap dapat dipakai oleh curl/Postman.
 
 Laporan menerima salah satu query `type=daily`, `type=weekly`, atau `type=monthly` (default `monthly`), atau pasangan `start_date=YYYY-MM-DD&end_date=YYYY-MM-DD`. Response `data` memuat `period`, `total_revenue`, `total_transactions`, `total_profit_estimate`, `daily_breakdown`, dan `top_products`.
 
@@ -241,10 +268,10 @@ Laporan menerima salah satu query `type=daily`, `type=weekly`, atau `type=monthl
 
 | Role      | Endpoint yang dapat diakses                                                                                                                                                                                        |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `owner` | Semua endpoint, termasuk `POST/PUT/DELETE /categories`, `POST/PUT/DELETE /products`, `POST /products/:id/image`, `GET /dashboard/summary`, dan `GET /reports/sales`. |
-| `cashier` | Auth (`POST /auth/login`, `GET /auth/me`, `POST /auth/logout`), baca kategori/produk (`GET /categories`, `GET /products`, `GET /products/:id`), dan transaksi (`POST/GET /transactions`, `GET /transactions/:id`). |
+| `owner` | Semua endpoint, termasuk `POST/PUT/DELETE /categories`, `POST/PUT/DELETE /products`, `POST /products/:id/image`, dashboard, dan `GET /reports/sales`. |
+| `cashier` | Auth (`POST /auth/login`, `GET /auth/me`, `POST /auth/logout`), baca kategori/produk, transaksi, dan `GET /dashboard/stats`. |
 
-Operasi tulis kategori/produk dan dashboard/laporan yang dicoba oleh cashier dibalas `403`. Kedua role dapat membaca dan membuat transaksi.
+Operasi tulis kategori/produk serta `/dashboard/summary` dan laporan yang dicoba oleh cashier dibalas `403`. Kedua role dapat membaca `/dashboard/stats` serta membaca dan membuat transaksi.
 
 Tanpa bearer token, token invalid/kedaluwarsa, atau token yang sudah dicabut, endpoint terlindungi membalas `401`.
 
