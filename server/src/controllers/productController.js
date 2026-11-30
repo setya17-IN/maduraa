@@ -14,7 +14,7 @@ export const getProducts = async (req, res) => {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 20;
     const offset = (page - 1) * limit;
-    const search = req.query.search || '';
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
     const categoryId = req.query.category_id || null;
 
     let query = `
@@ -27,8 +27,8 @@ export const getProducts = async (req, res) => {
     let paramIndex = 1;
 
     if (search) {
-      query += ` AND LOWER(p.name) LIKE LOWER($${paramIndex})`;
-      params.push(`%${search}%`);
+      query += ` AND p.name ILIKE $${paramIndex} ESCAPE E'\\\\'`;
+      params.push(`%${search.replace(/[\\%_]/g, '\\$&')}%`);
       paramIndex++;
     }
 
