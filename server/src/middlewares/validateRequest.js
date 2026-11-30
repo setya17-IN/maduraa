@@ -48,10 +48,22 @@ export const authorizeRoles =
   };
 
 export const validateLogin = (req, res, next) => {
-  const { email, password } = req.body || {};
-  if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
-    return res.status(400).json({ status: 'error', message: 'Email dan password wajib diisi' });
+  const body = req.body || {};
+  const { email, password } = body;
+  if (typeof email !== 'string' || !email.trim() || email.trim().length > 254) {
+    return res
+      .status(400)
+      .json({ status: 'error', message: 'Email harus valid maksimal 254 karakter' });
   }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    return res.status(400).json({ status: 'error', message: 'Format email tidak valid' });
+  }
+  if (typeof password !== 'string' || !password || Buffer.byteLength(password, 'utf8') > 72) {
+    return res
+      .status(400)
+      .json({ status: 'error', message: 'Password wajib diisi dan maksimal 72 byte' });
+  }
+  body.email = email.trim();
   return next();
 };
 
@@ -59,7 +71,10 @@ export const validatePagination = (req, res, next) => {
   for (const key of ['page', 'limit']) {
     if (
       req.query[key] !== undefined &&
-      (!/^\d+$/.test(req.query[key]) || Number(req.query[key]) < 1)
+      (typeof req.query[key] !== 'string' ||
+        !/^\d+$/.test(req.query[key]) ||
+        !Number.isSafeInteger(Number(req.query[key])) ||
+        Number(req.query[key]) < 1)
     ) {
       return res
         .status(400)
@@ -68,6 +83,9 @@ export const validatePagination = (req, res, next) => {
   }
   if (Number(req.query.limit || 20) > 100) {
     return res.status(400).json({ status: 'error', message: 'limit maksimal 100' });
+  }
+  if (!Number.isSafeInteger((Number(req.query.page || 1) - 1) * Number(req.query.limit || 20))) {
+    return res.status(400).json({ status: 'error', message: 'page harus berupa bilangan positif' });
   }
   return next();
 };
@@ -168,12 +186,14 @@ export const validateProduct = (req, res, next) => {
 };
 
 export const validateCategory = (req, res, next) => {
-  const { name } = req.body || {};
+  const body = req.body || {};
+  const { name } = body;
   if (typeof name !== 'string' || name.trim().length === 0 || name.trim().length > 100) {
     return res
       .status(400)
       .json({ status: 'error', message: 'Nama kategori wajib berupa teks maksimal 100 karakter' });
   }
+  body.name = name.trim();
   return next();
 };
 
@@ -188,9 +208,11 @@ export const validateTransaction = (req, res, next) => {
     items.some(
       (item) =>
         !item ||
+        typeof item.product_id !== 'string' ||
         !uuidPattern.test(item.product_id) ||
         !Number.isInteger(item.quantity) ||
-        item.quantity < 1,
+        item.quantity < 1 ||
+        item.quantity > 2147483647,
     )
   ) {
     return res.status(400).json({

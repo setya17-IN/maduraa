@@ -35,6 +35,33 @@ describe('request validation', () => {
     assert.equal(run(validateLogin, { body: { email: '', password: 'x' } }).statusCode, 400);
     assert.equal(run(validatePagination, { query: { limit: '101' } }).statusCode, 400);
     assert.equal(run(validatePagination, { query: { page: '2', limit: '50' } }).passed, true);
+    assert.equal(run(validatePagination, { query: { page: '9'.repeat(400) } }).statusCode, 400);
+    assert.equal(run(validatePagination, { query: { page: ['1', '2'] } }).statusCode, 400);
+    assert.equal(
+      run(validatePagination, { query: { page: String(Number.MAX_SAFE_INTEGER), limit: '100' } })
+        .statusCode,
+      400,
+    );
+  });
+
+  it('trims login email and rejects invalid or oversized credentials', () => {
+    const body = { email: '  User@example.com  ', password: 'secret password' };
+    assert.equal(run(validateLogin, { body }).passed, true);
+    assert.equal(body.email, 'User@example.com');
+    assert.equal(
+      run(validateLogin, { body: { email: 'invalid-email', password: 'secret' } }).statusCode,
+      400,
+    );
+    assert.equal(
+      run(validateLogin, { body: { email: `${'a'.repeat(243)}@example.com`, password: 'secret' } })
+        .statusCode,
+      400,
+    );
+    assert.equal(
+      run(validateLogin, { body: { email: 'user@example.com', password: 'é'.repeat(37) } })
+        .statusCode,
+      400,
+    );
   });
 
   it('rejects invalid product values and transaction items', () => {
@@ -78,9 +105,29 @@ describe('request validation', () => {
     assert.equal(run(validateProduct, { body: { image_url: 'file:///tmp/a' } }).statusCode, 400);
   });
 
-  it('rejects empty and oversized category names', () => {
+  it('trims category names and rejects empty, wrong-type, or oversized names', () => {
     assert.equal(run(validateCategory, { body: { name: '  ' } }).statusCode, 400);
-    assert.equal(run(validateCategory, { body: { name: 'Drink' } }).passed, true);
+    assert.equal(run(validateCategory, { body: { name: 1 } }).statusCode, 400);
+    assert.equal(run(validateCategory, { body: { name: 'x'.repeat(101) } }).statusCode, 400);
+    const body = { name: '  Drink  ' };
+    assert.equal(run(validateCategory, { body }).passed, true);
+    assert.equal(body.name, 'Drink');
+  });
+
+  it('rejects transaction quantities outside PostgreSQL INTEGER range', () => {
+    const productId = 'a3bb189e-8bf9-3888-9912-ace4e6543002';
+    assert.equal(
+      run(validateTransaction, {
+        body: { items: [{ product_id: productId, quantity: 2147483648 }] },
+      }).statusCode,
+      400,
+    );
+    assert.equal(
+      run(validateTransaction, {
+        body: { items: [{ product_id: productId, quantity: '2' }] },
+      }).statusCode,
+      400,
+    );
   });
 
   it('enforces role checks and report date ranges', () => {
