@@ -77,3 +77,27 @@ export const getDashboardSummary = async (_req, res) => {
     return errorResponse(res, error.message);
   }
 };
+
+export const getDashboardStats = async (req, res) => {
+  try {
+    const threshold = Number(req.query.low_stock_threshold ?? 10);
+    const result = await pool.query(
+      `SELECT
+         (SELECT COUNT(*)::int FROM products) AS total_products,
+         COALESCE((SELECT SUM(stock)::int FROM products), 0)::int AS total_stock,
+         COALESCE((SELECT SUM(stock * purchase_price)::float8 FROM products), 0)::float8 AS inventory_value,
+         (SELECT COUNT(*)::int FROM products WHERE stock = 0) AS out_of_stock,
+         (SELECT COUNT(*)::int FROM products WHERE stock > 0 AND stock <= $1) AS low_stock,
+         (SELECT COUNT(*)::int FROM categories) AS total_categories,
+         (SELECT COUNT(*)::int FROM transactions WHERE created_at >= CURRENT_DATE AND created_at < CURRENT_DATE + INTERVAL '1 day') AS today_transactions,
+         COALESCE((SELECT SUM(total_amount)::float8 FROM transactions WHERE created_at >= CURRENT_DATE AND created_at < CURRENT_DATE + INTERVAL '1 day'), 0)::float8 AS today_sales,
+         (SELECT COUNT(*)::int FROM transactions WHERE created_at >= DATE_TRUNC('month', CURRENT_DATE) AND created_at < DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month') AS month_transactions,
+         COALESCE((SELECT SUM(total_amount)::float8 FROM transactions WHERE created_at >= DATE_TRUNC('month', CURRENT_DATE) AND created_at < DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month'), 0)::float8 AS month_sales`,
+      [threshold],
+    );
+
+    return successResponse(res, 'Statistik dashboard berhasil diambil', result.rows[0]);
+  } catch (error) {
+    return errorResponse(res, error.message);
+  }
+};
