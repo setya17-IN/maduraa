@@ -17,37 +17,47 @@ export const getProducts = async (req, res) => {
     const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
     const categoryId = req.query.category_id || null;
 
-    let query = `
-            SELECT p.*, c.name AS category_name
-            FROM products p
-            LEFT JOIN categories c ON p.category_id = c.id
-            WHERE 1=1
-        `;
+    let whereClause = 'WHERE 1=1';
     const params = [];
     let paramIndex = 1;
 
     if (search) {
-      query += ` AND p.name ILIKE $${paramIndex} ESCAPE E'\\\\'`;
+      whereClause += ` AND (p.name ILIKE $${paramIndex} ESCAPE E'\\\\'
+        OR p.sku ILIKE $${paramIndex} ESCAPE E'\\\\'
+        OR c.name ILIKE $${paramIndex} ESCAPE E'\\\\')`;
       params.push(`%${search.replace(/[\\%_]/g, '\\$&')}%`);
       paramIndex++;
     }
 
     if (categoryId) {
-      query += ` AND p.category_id = $${paramIndex}`;
+      whereClause += ` AND p.category_id = $${paramIndex}`;
       params.push(categoryId);
       paramIndex++;
     }
 
-    // Count total
-    const countQuery = query.replace(
-      'SELECT p.*, c.name AS category_name',
-      'SELECT COUNT(*) AS total',
-    );
+    if (req.query.status !== undefined) {
+      whereClause += ` AND p.is_active = $${paramIndex}`;
+      params.push(req.query.status === 'active');
+      paramIndex++;
+    }
+
+    if (req.query.low_stock !== undefined) {
+      whereClause += req.query.low_stock === 'true'
+        ? ' AND p.stock > 0 AND p.stock <= p.min_stock'
+        : ' AND NOT COALESCE((p.stock > 0 AND p.stock <= p.min_stock), FALSE)';
+    }
+
+    const fromClause = `FROM products p LEFT JOIN categories c ON p.category_id = c.id ${whereClause}`;
+    const countQuery = `SELECT COUNT(*) AS total ${fromClause}`;
     const countResult = await pool.query(countQuery, params);
     const total = parseInt(countResult.rows[0].total);
 
-    // Fetch data dengan pagination
-    query += ` ORDER BY p.created_at DESC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+    const query = `
+      SELECT p.*, c.name AS category_name,
+        COALESCE((p.stock > 0 AND p.stock <= p.min_stock), FALSE) AS is_low_stock
+      ${fromClause}
+      ORDER BY p.created_at DESC, p.id DESC
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
     params.push(limit, offset);
 
     const result = await pool.query(query, params);
@@ -70,7 +80,8 @@ export const getProductById = async (req, res) => {
   try {
     const { id } = req.params;
     const result = await pool.query(
-      `SELECT p.*, c.name AS category_name
+      `SELECT p.*, c.name AS category_name,
+                COALESCE((p.stock > 0 AND p.stock <= p.min_stock), FALSE) AS is_low_stock
              FROM products p
              LEFT JOIN categories c ON p.category_id = c.id
              WHERE p.id = $1`,

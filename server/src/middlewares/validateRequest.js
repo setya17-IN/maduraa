@@ -91,7 +91,7 @@ export const validatePagination = (req, res, next) => {
 };
 
 export const validateProductQuery = (req, res, next) => {
-  const { category_id: categoryId, search } = req.query;
+  const { category_id: categoryId, search, status, low_stock: lowStock } = req.query;
   const hasStructuredSearch = Object.keys(req.query).some((key) => key.startsWith('search['));
   if (
     categoryId !== undefined &&
@@ -108,6 +108,14 @@ export const validateProductQuery = (req, res, next) => {
     return res
       .status(400)
       .json({ status: 'error', message: 'search harus berupa teks maksimal 100 karakter' });
+  }
+  if (status !== undefined && !['active', 'inactive'].includes(status)) {
+    return res.status(400).json({ status: 'error', message: 'status harus active atau inactive' });
+  }
+  if (lowStock !== undefined && !['true', 'false'].includes(lowStock)) {
+    return res
+      .status(400)
+      .json({ status: 'error', message: 'low_stock harus bernilai true atau false' });
   }
   return next();
 };
