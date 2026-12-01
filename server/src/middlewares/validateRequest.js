@@ -92,6 +92,7 @@ export const validatePagination = (req, res, next) => {
 
 export const validateProductQuery = (req, res, next) => {
   const { category_id: categoryId, search } = req.query;
+  const hasStructuredSearch = Object.keys(req.query).some((key) => key.startsWith('search['));
   if (
     categoryId !== undefined &&
     (typeof categoryId !== 'string' || !uuidPattern.test(categoryId))
@@ -100,7 +101,10 @@ export const validateProductQuery = (req, res, next) => {
       .status(400)
       .json({ status: 'error', message: 'category_id harus berupa UUID yang valid' });
   }
-  if (search !== undefined && (typeof search !== 'string' || search.trim().length > 100)) {
+  if (
+    hasStructuredSearch ||
+    (search !== undefined && (typeof search !== 'string' || search.trim().length > 100))
+  ) {
     return res
       .status(400)
       .json({ status: 'error', message: 'search harus berupa teks maksimal 100 karakter' });

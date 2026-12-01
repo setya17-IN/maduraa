@@ -618,6 +618,10 @@ Authorization: Bearer {{ownerToken}}
 GET {{baseUrl}}/products?search=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 Authorization: Bearer {{ownerToken}}
 
+### search dikirim dua kali -> 400
+GET {{baseUrl}}/products?search=a&search=b
+Authorization: Bearer {{ownerToken}}
+
 ### search "%" diperlakukan literal -> 200, bukan semua produk
 GET {{baseUrl}}/products?search=%25
 Authorization: Bearer {{ownerToken}}
