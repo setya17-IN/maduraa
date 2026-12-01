@@ -196,6 +196,29 @@ Authorization: Bearer {{ownerToken}}
 ###
 @productId = {{createProduct.response.body.$.data.id}}
 
+### SKU duplikat dari createProduct -> 409
+POST {{baseUrl}}/products
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "name": "Produk Duplikat SKU",
+  "selling_price": 15000,
+  "sku": "HTTP-PRODUK-001"
+}
+
+### UUID kategori valid tetapi tidak terdaftar -> 400
+# Pastikan UUID ini belum ada di tabel categories pada DB lokal/dev.
+POST {{baseUrl}}/products
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "name": "Produk Kategori Tidak Ada",
+  "selling_price": 15000,
+  "category_id": "00000000-0000-4000-8000-000000000000"
+}
+
 ### Buat produk, harga negatif -> 400
 POST {{baseUrl}}/products
 Content-Type: application/json
