@@ -90,11 +90,22 @@ export const getProductById = async (req, res) => {
 // POST /api/v1/products — Tambah produk baru
 export const createProduct = async (req, res) => {
   try {
-    const { category_id, name, purchase_price, selling_price, stock, unit, image_url } = req.body;
+    const {
+      category_id,
+      name,
+      purchase_price,
+      selling_price,
+      stock,
+      unit,
+      image_url,
+      sku,
+      is_active,
+      min_stock,
+    } = req.body;
 
     const result = await pool.query(
-      `INSERT INTO products (category_id, name, purchase_price, selling_price, stock, unit, image_url)
-             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      `INSERT INTO products (category_id, name, purchase_price, selling_price, stock, unit, image_url, sku, is_active, min_stock)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
       [
         category_id || null,
         name,
@@ -103,11 +114,16 @@ export const createProduct = async (req, res) => {
         stock ?? 0,
         unit || 'pcs',
         image_url || null,
+        sku ?? null,
+        is_active ?? true,
+        min_stock ?? 5,
       ],
     );
 
     return successResponse(res, 'Produk berhasil ditambahkan', result.rows[0], 201);
   } catch (error) {
+    if (error.code === '23505') return errorResponse(res, 'SKU sudah digunakan', 409);
+    if (error.code === '23503') return errorResponse(res, 'Kategori tidak ditemukan', 400);
     return errorResponse(res, error.message);
   }
 };
@@ -124,6 +140,9 @@ export const updateProduct = async (req, res) => {
       stock: req.body.stock,
       unit: req.body.unit,
       image_url: req.body.image_url,
+      sku: req.body.sku,
+      is_active: req.body.is_active,
+      min_stock: req.body.min_stock,
     };
 
     const columnNames = Object.keys(fields).filter((key) => fields[key] !== undefined);
@@ -146,6 +165,8 @@ export const updateProduct = async (req, res) => {
 
     return successResponse(res, 'Produk berhasil diupdate', result.rows[0]);
   } catch (error) {
+    if (error.code === '23505') return errorResponse(res, 'SKU sudah digunakan', 409);
+    if (error.code === '23503') return errorResponse(res, 'Kategori tidak ditemukan', 400);
     return errorResponse(res, error.message);
   }
 };

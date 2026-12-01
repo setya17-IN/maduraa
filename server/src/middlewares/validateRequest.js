@@ -149,6 +149,26 @@ export const validateProduct = (req, res, next) => {
     }
     body.unit = body.unit.trim();
   }
+  if (body.sku !== undefined && body.sku !== null) {
+    if (typeof body.sku !== 'string' || body.sku.trim().length > 100) {
+      return res
+        .status(400)
+        .json({ status: 'error', message: 'sku harus berupa teks maksimal 100 karakter atau null' });
+    }
+    body.sku = body.sku.trim() || null;
+  }
+  if (body.is_active !== undefined && typeof body.is_active !== 'boolean') {
+    return res.status(400).json({ status: 'error', message: 'is_active harus berupa boolean' });
+  }
+  if (
+    body.min_stock !== undefined &&
+    (!Number.isInteger(body.min_stock) || body.min_stock < 0 || body.min_stock > 2147483647)
+  ) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'min_stock harus berupa bilangan bulat antara 0 dan 2147483647',
+    });
+  }
   if (body.image_url !== undefined && body.image_url !== null) {
     try {
       if (typeof body.image_url !== 'string') throw new Error('Invalid URL type');
@@ -173,7 +193,7 @@ export const validateProduct = (req, res, next) => {
   }
   if (
     body.stock !== undefined &&
-    (!Number.isInteger(Number(body.stock)) || Number(body.stock) < 0)
+    (!Number.isInteger(Number(body.stock)) || Number(body.stock) < 0 || Number(body.stock) > 2147483647)
   ) {
     return res
       .status(400)
