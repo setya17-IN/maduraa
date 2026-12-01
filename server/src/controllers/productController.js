@@ -10,18 +10,21 @@ const supportedImageTypes = {
 
 export const getProductStats = async (_req, res) => {
   try {
-    const result = await pool.query(`
+    const result = await pool.query(
+      `
       SELECT
         (SELECT COUNT(*)::int FROM products) AS total_products,
         (SELECT COUNT(*)::int FROM products WHERE stock > 0 AND stock <= min_stock) AS low_stock_count,
-        (SELECT COUNT(*)::int FROM products WHERE stock = 0) AS out_of_stock_count,
+        (SELECT COUNT(*)::int FROM products WHERE stock = $1) AS out_of_stock_count,
         COALESCE((SELECT SUM(stock * purchase_price)::float8 FROM products), 0)::float8 AS inventory_value,
         COALESCE((
           SELECT ROUND(AVG((selling_price - purchase_price) / selling_price * 100), 2)::float8
           FROM products
           WHERE selling_price > 0
         ), 0)::float8 AS average_margin
-    `);
+    `,
+      [0],
+    );
 
     return successResponse(res, 'Statistik produk berhasil diambil', result.rows[0]);
   } catch (error) {
@@ -63,9 +66,10 @@ export const getProducts = async (req, res) => {
     }
 
     if (req.query.low_stock !== undefined) {
-      whereClause += req.query.low_stock === 'true'
-        ? ' AND p.stock > 0 AND p.stock <= p.min_stock'
-        : ' AND NOT COALESCE((p.stock > 0 AND p.stock <= p.min_stock), FALSE)';
+      whereClause +=
+        req.query.low_stock === 'true'
+          ? ' AND p.stock > 0 AND p.stock <= p.min_stock'
+          : ' AND NOT COALESCE((p.stock > 0 AND p.stock <= p.min_stock), FALSE)';
     }
 
     const fromClause = `FROM products p LEFT JOIN categories c ON p.category_id = c.id ${whereClause}`;

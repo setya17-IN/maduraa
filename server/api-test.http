@@ -24,6 +24,7 @@
 #   6B Transaksi - buat data untuk bukti dashboard (Pertemuan 12)
 #   6C Dashboard stats (Pertemuan 12)
 #   7  Search, filter & pagination produk (#48)
+#      plus SKU, status, stok minimum, and statistics (#42)
 #   8  Sanitasi input (Pertemuan 12)
 #   9  CORS (Pertemuan 12)
 #   10 Logout & token direvokasi
@@ -187,7 +188,10 @@ Authorization: Bearer {{ownerToken}}
 
 {
   "name": "Produk Uji HTTP",
-  "selling_price": 15000
+  "selling_price": 15000,
+  "sku": "HTTP-PRODUK-001",
+  "is_active": true,
+  "min_stock": 5
 }
 ###
 @productId = {{createProduct.response.body.$.data.id}}
@@ -606,6 +610,34 @@ Authorization: Bearer {{ownerToken}}
 GET {{baseUrl}}/products?search=kopi&category_id={{categoryId}}&page=2&limit=10
 Authorization: Bearer {{ownerToken}}
 
+### Cari berdasarkan SKU
+GET {{baseUrl}}/products?search=HTTP-PRODUK-001
+Authorization: Bearer {{ownerToken}}
+
+### Filter produk aktif
+GET {{baseUrl}}/products?status=active
+Authorization: Bearer {{ownerToken}}
+
+### Filter produk tidak aktif
+GET {{baseUrl}}/products?status=inactive
+Authorization: Bearer {{ownerToken}}
+
+### Filter stok menipis menurut min_stock per produk
+GET {{baseUrl}}/products?low_stock=true
+Authorization: Bearer {{ownerToken}}
+
+### Gabungkan semua filter dan pagination
+GET {{baseUrl}}/products?search=kopi&category_id={{categoryId}}&status=active&low_stock=false&page=2&limit=10
+Authorization: Bearer {{ownerToken}}
+
+### Statistik semua produk (owner) -> 200
+GET {{baseUrl}}/products/stats
+Authorization: Bearer {{ownerToken}}
+
+### Statistik semua produk (cashier) -> 200
+GET {{baseUrl}}/products/stats
+Authorization: Bearer {{cashierToken}}
+
 ### ==========================================
 ### 8. SANITASI INPUT (Pertemuan 12)
 ### ==========================================
@@ -640,6 +672,14 @@ Authorization: Bearer {{ownerToken}}
 
 ### page bukan angka -> 400
 GET {{baseUrl}}/products?page=abc
+Authorization: Bearer {{ownerToken}}
+
+### status tidak dikenal -> 400
+GET {{baseUrl}}/products?status=archived
+Authorization: Bearer {{ownerToken}}
+
+### low_stock bukan true/false -> 400
+GET {{baseUrl}}/products?low_stock=yes
 Authorization: Bearer {{ownerToken}}
 
 ### Buat produk, unit hanya spasi -> 400

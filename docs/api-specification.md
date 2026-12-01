@@ -25,10 +25,10 @@ Contoh response `200`:
 
 ## Authentication
 
-| Method | Endpoint       | Auth         | Fungsi                              |
-| ------ | -------------- | ------------ | ----------------------------------- |
-| POST   | `/auth/login`  | Tidak        | Login dan memperoleh JWT            |
-| GET    | `/auth/me`     | Bearer token | Mengambil klaim pengguna dari token |
+| Method | Endpoint       | Auth         | Fungsi                                   |
+| ------ | -------------- | ------------ | ---------------------------------------- |
+| POST   | `/auth/login`  | Tidak        | Login dan memperoleh JWT                 |
+| GET    | `/auth/me`     | Bearer token | Mengambil klaim pengguna dari token      |
 | POST   | `/auth/logout` | Bearer token | Mencabut token di tabel `revoked_tokens` |
 
 Akun publik tidak dapat mendaftar. Satu akun `owner` dan satu akun `cashier` diprovisikan melalui `server/src/database/seedUsers.js`, menggunakan email dan password dari environment. Seeder membuat akun yang belum ada, menyimpan password bcrypt, dan tidak mengubah password yang sudah ada kecuali dijalankan dengan `--reset-password`. Request `POST /auth/register` menghasilkan `404`.
@@ -117,6 +117,7 @@ Semua endpoint produk memerlukan Bearer token. Membuat, mengubah, dan menghapus 
 | Method | Endpoint              | Fungsi                                        |
 | ------ | --------------------- | --------------------------------------------- |
 | GET    | `/products`           | Daftar produk dengan pencarian dan pagination |
+| GET    | `/products/stats`     | Statistik inventaris seluruh produk           |
 | GET    | `/products/:id`       | Detail produk                                 |
 | POST   | `/products`           | Membuat produk                                |
 | PUT    | `/products/:id`       | Mengubah field produk yang dikirim            |
@@ -125,10 +126,10 @@ Semua endpoint produk memerlukan Bearer token. Membuat, mengubah, dan menghapus 
 
 ### Daftar dan pencarian
 
-Query opsional: `page` (default `1`), `limit` (default `20`), `search` (mencari nama produk), dan `category_id`.
+Query opsional: `page` (default `1`), `limit` (default `20`), `search` (mencari nama, SKU, atau nama kategori), `category_id`, `status=active|inactive`, dan `low_stock=true|false`.
 
-Contoh: `GET /products?page=1&limit=20&search=kopi&category_id=<uuid>`.
-Pencarian nama bersifat case-insensitive dan partial match. Spasi di awal/akhir diabaikan; maksimal 100 karakter. Karakter `%`, `_`, dan `\` dicari sebagai karakter biasa, bukan wildcard. `category_id` harus UUID valid. `page` dan `limit` harus berupa bilangan positif; `limit` maksimal `100`.
+Contoh: `GET /products?page=1&limit=20&search=kopi&category_id=<uuid>&status=active&low_stock=true`.
+Pencarian bersifat case-insensitive dan partial match. Spasi di awal/akhir diabaikan; maksimal 100 karakter. Karakter `%`, `_`, dan `\` dicari sebagai karakter biasa, bukan wildcard. `category_id` harus UUID valid. `status` hanya menerima `active` atau `inactive`; `low_stock` hanya menerima `true` atau `false`. `page` dan `limit` harus berupa bilangan positif; `limit` maksimal `100`.
 
 Response `200` memiliki `data` berupa array produk (termasuk `category_name`) serta metadata pagination:
 
@@ -146,7 +147,11 @@ Response `200` memiliki `data` berupa array produk (termasuk `category_name`) se
       "selling_price": "1500",
       "stock": 10,
       "unit": "pcs",
-      "image_url": null
+      "image_url": null,
+      "sku": null,
+      "is_active": true,
+      "min_stock": 5,
+      "is_low_stock": false
     }
   ],
   "pagination": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
@@ -167,12 +172,23 @@ Request `POST /products` (nama dan `selling_price` wajib):
   "selling_price": 1500,
   "stock": 10,
   "unit": "pcs",
-  "image_url": null
+  "image_url": null,
+  "sku": "KOPI-001",
+  "is_active": true,
+  "min_stock": 5
 }
 ```
 
 Untuk `PUT`, kirim satu atau lebih field yang ingin diubah dari daftar field tersebut. Field yang tidak dikirim tidak diubah.
-Nama produk di-trim dan wajib berisi 1–150 karakter. `unit`, jika dikirim, harus berupa string 1–20 karakter setelah trim (mengikuti batas kolom `products.unit` di database). `image_url`, jika dikirim, harus URL `http`/`https` yang valid atau `null`.
+Nama produk di-trim dan wajib berisi 1–150 karakter. `unit`, jika dikirim, harus berupa string 1–20 karakter setelah trim (mengikuti batas kolom `products.unit` di database). `image_url`, jika dikirim, harus URL `http`/`https` yang valid atau `null`. `sku` berupa string maksimal 100 karakter, di-trim, boleh `null`, dan string kosong disimpan sebagai `null`; SKU unik tanpa membedakan huruf besar/kecil, duplikat menghasilkan `409`. `is_active` harus boolean. `min_stock` harus integer `0`–`2147483647` (default `5`), sedangkan batas maksimum `stock` adalah `2147483647`. Kategori yang UUID-nya valid tetapi tidak ada menghasilkan `400`.
+
+### Statistik produk
+
+`GET /products/stats` dapat diakses role `owner` dan `cashier`. Statistik mencakup seluruh produk dan tidak terpengaruh query pencarian, filter, atau pagination. `data` berisi angka: `total_products`, `low_stock_count`, `out_of_stock_count`, `inventory_value` (jumlah `stock * purchase_price`), dan `average_margin` (rata-rata sederhana per produk dari `(selling_price - purchase_price) / selling_price * 100`, hanya produk dengan `selling_price > 0`, dibulatkan dua desimal; `0` jika tidak ada data).
+
+Definisi stok menipis berbeda menurut endpoint: `/products` dan `/products/stats` memakai `stock > 0 AND stock <= min_stock` per produk (`min_stock` default `5`); `/dashboard/stats` memakai threshold global default `10`; `/dashboard/summary` memakai `stock <= 5`. Stok habis (`stock = 0`) dihitung terpisah dari stok menipis produk.
+
+**Urutan rilis:** jalankan migrasi database terlebih dahulu, lalu merge kode backend. Jangan merge kode sebelum migrasi dijalankan.
 
 ### Mengunggah gambar produk
 
@@ -266,10 +282,10 @@ Laporan menerima salah satu query `type=daily`, `type=weekly`, atau `type=monthl
 
 ## Akses berdasarkan role
 
-| Role      | Endpoint yang dapat diakses                                                                                                                                                                                        |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `owner` | Semua endpoint, termasuk `POST/PUT/DELETE /categories`, `POST/PUT/DELETE /products`, `POST /products/:id/image`, dashboard, dan `GET /reports/sales`. |
-| `cashier` | Auth (`POST /auth/login`, `GET /auth/me`, `POST /auth/logout`), baca kategori/produk, transaksi, dan `GET /dashboard/stats`. |
+| Role      | Endpoint yang dapat diakses                                                                                                                           |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `owner`   | Semua endpoint, termasuk `POST/PUT/DELETE /categories`, `POST/PUT/DELETE /products`, `POST /products/:id/image`, dashboard, dan `GET /reports/sales`. |
+| `cashier` | Auth (`POST /auth/login`, `GET /auth/me`, `POST /auth/logout`), baca kategori/produk, transaksi, dan `GET /dashboard/stats`.                          |
 
 Operasi tulis kategori/produk serta `/dashboard/summary` dan laporan yang dicoba oleh cashier dibalas `403`. Kedua role dapat membaca `/dashboard/stats` serta membaca dan membuat transaksi.
 
@@ -277,18 +293,18 @@ Tanpa bearer token, token invalid/kedaluwarsa, atau token yang sudah dicabut, en
 
 ## Error dan status umum
 
-| Status | Arti umum                                    |
-| ------ | -------------------------------------------- |
-| 400    | Input tidak valid atau field wajib tidak ada |
-| 201    | Resource berhasil dibuat (misalnya transaksi) |
+| Status | Arti umum                                                                       |
+| ------ | ------------------------------------------------------------------------------- |
+| 400    | Input tidak valid atau field wajib tidak ada                                    |
+| 201    | Resource berhasil dibuat (misalnya transaksi)                                   |
 | 401    | Token tidak ada, tidak valid, kedaluwarsa, dicabut, atau kredensial login salah |
-| 403    | Role tidak berhak mengakses endpoint         |
-| 429    | Terlalu banyak percobaan login               |
-| 404    | Endpoint atau record tidak ditemukan; termasuk `POST /auth/register` |
-| 409    | Konflik, seperti nama kategori duplikat      |
-| 413    | File upload melebihi batas 2 MB              |
-| 500    | Kesalahan server atau database               |
-| 502    | Penyimpanan cloud gagal memproses upload      |
+| 403    | Role tidak berhak mengakses endpoint                                            |
+| 429    | Terlalu banyak percobaan login                                                  |
+| 404    | Endpoint atau record tidak ditemukan; termasuk `POST /auth/register`            |
+| 409    | Konflik, seperti nama kategori duplikat                                         |
+| 413    | File upload melebihi batas 2 MB                                                 |
+| 500    | Kesalahan server atau database                                                  |
+| 502    | Penyimpanan cloud gagal memproses upload                                        |
 
 Token tidak ada atau tidak valid menghasilkan `401`; role yang tidak diizinkan menghasilkan `403`. Error server dan database dikirim sebagai pesan umum.
 

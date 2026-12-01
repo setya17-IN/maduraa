@@ -39,7 +39,7 @@ beforeEach((t) => {
     if (typeof query === 'string' && query.includes('FROM revoked_tokens')) {
       return { rows: [], rowCount: 0 };
     }
-    calls.push({ query, params });
+    calls.push({ query, params: [...params] });
     return handleProductQuery(query, params);
   });
 });
@@ -213,6 +213,88 @@ describe('product search, filtering, and pagination', () => {
       ['Kopi Arabika', 'Teh Kopi'],
     );
     assert.deepEqual(calls[0].params.slice(0, 2), ['%kopi%', categoryId]);
+  });
+
+  it('searches SKU and category name while keeping the OR grouped with category_id', async () => {
+    returnNoProducts();
+    const response = await request(`?search=SKU-77&category_id=${categoryId}`);
+
+    assert.equal(response.status, 200);
+    for (const { query, params } of calls) {
+      assert.match(
+        query,
+        /AND \(p\.name ILIKE[\s\S]*OR p\.sku ILIKE[\s\S]*OR c\.name ILIKE[\s\S]*\)/,
+      );
+      assert.match(query, /AND p\.category_id = \$2/);
+      assert.deepEqual(params.slice(0, 2), ['%SKU-77%', categoryId]);
+    }
+  });
+
+  it('filters active and inactive products with the same count and data predicate', async () => {
+    returnNoProducts();
+    for (const [status, expected] of [
+      ['active', true],
+      ['inactive', false],
+    ]) {
+      const response = await request(`?status=${status}`);
+
+      assert.equal(response.status, 200);
+      assert.equal(calls.length, 2);
+      assert.ok(calls.every(({ query }) => query.includes('p.is_active = $1')));
+      assert.ok(calls.every(({ params }) => params[0] === expected));
+      calls = [];
+    }
+  });
+
+  it('filters low-stock and non-low-stock products in both count and data queries', async () => {
+    returnNoProducts();
+    for (const [value, expression] of [
+      ['true', 'p.stock > 0 AND p.stock <= p.min_stock'],
+      ['false', 'NOT COALESCE((p.stock > 0 AND p.stock <= p.min_stock), FALSE)'],
+    ]) {
+      const response = await request(`?low_stock=${value}`);
+
+      assert.equal(response.status, 200);
+      assert.equal(calls.length, 2);
+      assert.ok(calls.every(({ query }) => query.includes(expression)));
+      calls = [];
+    }
+  });
+
+  it('combines all filters with pagination and keeps count filters identical', async () => {
+    returnNoProducts();
+    const response = await request(
+      `?search=SKU-77&category_id=${categoryId}&status=inactive&low_stock=true&page=2&limit=5`,
+    );
+
+    assert.equal(response.status, 200);
+    const [countCall, dataCall] = calls;
+    for (const condition of [
+      'p.name ILIKE',
+      'p.sku ILIKE',
+      'c.name ILIKE',
+      'p.category_id = $2',
+      'p.is_active = $3',
+      'p.stock > 0 AND p.stock <= p.min_stock',
+    ]) {
+      assert.ok(countCall.query.includes(condition));
+      assert.ok(dataCall.query.includes(condition));
+    }
+    assert.deepEqual(countCall.params, ['%SKU-77%', categoryId, false]);
+    assert.deepEqual(dataCall.params, ['%SKU-77%', categoryId, false, 5, 5]);
+    assert.match(dataCall.query, /ORDER BY p\.created_at DESC, p\.id DESC/);
+  });
+
+  it('rejects invalid status and low_stock values before querying the database', async () => {
+    for (const [query, message] of [
+      ['?status=paused', 'status harus active atau inactive'],
+      ['?low_stock=yes', 'low_stock harus bernilai true atau false'],
+    ]) {
+      const response = await request(query);
+      assert.equal(response.status, 400);
+      assert.equal((await response.json()).message, message);
+    }
+    assert.equal(calls.length, 0);
   });
 
   it('uses page=1 and limit=20 by default', async () => {

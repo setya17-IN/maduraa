@@ -108,6 +108,20 @@ describe('product endpoints', () => {
     assert.equal((await missing.json()).status, 'error');
   });
 
+  it('returns is_low_stock as false for an out of stock product', async () => {
+    const outOfStock = { ...product, stock: 0, min_stock: 5, is_low_stock: false };
+    handleProductQuery = async () => ({ rows: [outOfStock] });
+
+    const response = await request(`/${productId}`);
+
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).data.is_low_stock, false);
+    assert.match(
+      calls[0].query,
+      /COALESCE\(\(p\.stock > 0 AND p\.stock <= p\.min_stock\), FALSE\)/,
+    );
+  });
+
   it('rejects malformed product UUIDs with 400', async () => {
     const response = await request('/not-a-uuid');
     assert.equal(response.status, 400);
@@ -166,6 +180,18 @@ describe('product endpoints', () => {
     assert.equal(empty.status, 400);
   });
 
+  it('rejects negative minimum stock and values outside PostgreSQL INTEGER range', async () => {
+    for (const body of [
+      { name: 'Produk Uji', selling_price: 1, min_stock: -1 },
+      { name: 'Produk Uji', selling_price: 1, min_stock: 2147483648 },
+      { name: 'Produk Uji', selling_price: 1, stock: 2147483648 },
+    ]) {
+      const response = await request('', { method: 'POST', body });
+      assert.equal(response.status, 400);
+    }
+    assert.equal(calls.length, 0);
+  });
+
   it('trims names and units and validates product unit and image_url', async () => {
     handleProductQuery = async () => ({ rows: [product] });
     const created = await request('', {
@@ -193,6 +219,75 @@ describe('product endpoints', () => {
       const response = await request('', { method: 'POST', body });
       assert.equal(response.status, 400);
     }
+  });
+
+  it('trims SKU and stores an empty SKU as null', async () => {
+    handleProductQuery = async () => ({ rows: [product] });
+    const response = await request('', {
+      method: 'POST',
+      body: { name: 'Produk Uji', selling_price: 15000, sku: '   ' },
+    });
+
+    assert.equal(response.status, 201);
+    assert.equal(calls.at(-1).params[7], null);
+
+    await request('', {
+      method: 'POST',
+      body: { name: 'Produk Uji', selling_price: 15000, sku: '  SKU-01  ' },
+    });
+    assert.equal(calls.at(-1).params[7], 'SKU-01');
+  });
+
+  it('maps duplicate SKUs and missing categories to the agreed client errors', async () => {
+    for (const [code, method, body, status, message] of [
+      [
+        '23505',
+        'POST',
+        { name: 'Produk', selling_price: 10, sku: 'A' },
+        409,
+        'SKU sudah digunakan',
+      ],
+      ['23505', 'PUT', { sku: 'A' }, 409, 'SKU sudah digunakan'],
+      [
+        '23503',
+        'POST',
+        { name: 'Produk', selling_price: 10, category_id: productId },
+        400,
+        'Kategori tidak ditemukan',
+      ],
+      ['23503', 'PUT', { category_id: productId }, 400, 'Kategori tidak ditemukan'],
+    ]) {
+      handleProductQuery = async () => {
+        throw Object.assign(new Error('database detail'), { code });
+      };
+      const response = await request(method === 'POST' ? '' : `/${productId}`, { method, body });
+
+      assert.equal(response.status, status);
+      assert.equal((await response.json()).message, message);
+    }
+  });
+
+  it('returns numeric empty statistics and registers /stats before /:id', async () => {
+    const stats = {
+      total_products: 0,
+      low_stock_count: 0,
+      out_of_stock_count: 0,
+      inventory_value: 0,
+      average_margin: 0,
+    };
+    handleProductQuery = async () => ({ rows: [stats] });
+
+    for (const role of ['owner', 'cashier']) {
+      const response = await request('/stats', { role });
+      const body = await response.json();
+
+      assert.equal(response.status, 200);
+      assert.deepEqual(body.data, stats);
+      assert.ok(Object.values(body.data).every((value) => typeof value === 'number'));
+    }
+    assert.equal(calls.length, 2);
+    assert.match(calls[0].query, /low_stock_count/);
+    assert.deepEqual(calls[0].params, [0]);
   });
 
   it('accepts a 20-character unit and rejects 21 characters with 400', async () => {

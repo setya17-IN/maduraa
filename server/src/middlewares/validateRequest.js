@@ -159,9 +159,10 @@ export const validateProduct = (req, res, next) => {
   }
   if (body.sku !== undefined && body.sku !== null) {
     if (typeof body.sku !== 'string' || body.sku.trim().length > 100) {
-      return res
-        .status(400)
-        .json({ status: 'error', message: 'sku harus berupa teks maksimal 100 karakter atau null' });
+      return res.status(400).json({
+        status: 'error',
+        message: 'sku harus berupa teks maksimal 100 karakter atau null',
+      });
     }
     body.sku = body.sku.trim() || null;
   }
@@ -201,7 +202,9 @@ export const validateProduct = (req, res, next) => {
   }
   if (
     body.stock !== undefined &&
-    (!Number.isInteger(Number(body.stock)) || Number(body.stock) < 0 || Number(body.stock) > 2147483647)
+    (!Number.isInteger(Number(body.stock)) ||
+      Number(body.stock) < 0 ||
+      Number(body.stock) > 2147483647)
   ) {
     return res
       .status(400)
