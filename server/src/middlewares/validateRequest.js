@@ -22,12 +22,13 @@ export const validateRequired = (requiredFields) => {
   };
 };
 
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 /**
  * Middleware untuk validasi ID parameter berbentuk UUID
  */
 export const validateIdParam = (req, res, next) => {
   const id = req.params.id;
-  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   if (!uuidPattern.test(id)) {
     return res.status(400).json({
       status: 'error',
@@ -47,10 +48,22 @@ export const authorizeRoles =
   };
 
 export const validateLogin = (req, res, next) => {
-  const { email, password } = req.body || {};
-  if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
-    return res.status(400).json({ status: 'error', message: 'Email dan password wajib diisi' });
+  const body = req.body || {};
+  const { email, password } = body;
+  if (typeof email !== 'string' || !email.trim() || email.trim().length > 254) {
+    return res
+      .status(400)
+      .json({ status: 'error', message: 'Email harus valid maksimal 254 karakter' });
   }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    return res.status(400).json({ status: 'error', message: 'Format email tidak valid' });
+  }
+  if (typeof password !== 'string' || !password || Buffer.byteLength(password, 'utf8') > 72) {
+    return res
+      .status(400)
+      .json({ status: 'error', message: 'Password wajib diisi dan maksimal 72 byte' });
+  }
+  body.email = email.trim();
   return next();
 };
 
@@ -58,7 +71,10 @@ export const validatePagination = (req, res, next) => {
   for (const key of ['page', 'limit']) {
     if (
       req.query[key] !== undefined &&
-      (!/^\d+$/.test(req.query[key]) || Number(req.query[key]) < 1)
+      (typeof req.query[key] !== 'string' ||
+        !/^\d+$/.test(req.query[key]) ||
+        !Number.isSafeInteger(Number(req.query[key])) ||
+        Number(req.query[key]) < 1)
     ) {
       return res
         .status(400)
@@ -67,6 +83,45 @@ export const validatePagination = (req, res, next) => {
   }
   if (Number(req.query.limit || 20) > 100) {
     return res.status(400).json({ status: 'error', message: 'limit maksimal 100' });
+  }
+  if (!Number.isSafeInteger((Number(req.query.page || 1) - 1) * Number(req.query.limit || 20))) {
+    return res.status(400).json({ status: 'error', message: 'page harus berupa bilangan positif' });
+  }
+  return next();
+};
+
+export const validateProductQuery = (req, res, next) => {
+  const { category_id: categoryId, search } = req.query;
+  const hasStructuredSearch = Object.keys(req.query).some((key) => key.startsWith('search['));
+  if (
+    categoryId !== undefined &&
+    (typeof categoryId !== 'string' || !uuidPattern.test(categoryId))
+  ) {
+    return res
+      .status(400)
+      .json({ status: 'error', message: 'category_id harus berupa UUID yang valid' });
+  }
+  if (
+    hasStructuredSearch ||
+    (search !== undefined && (typeof search !== 'string' || search.trim().length > 100))
+  ) {
+    return res
+      .status(400)
+      .json({ status: 'error', message: 'search harus berupa teks maksimal 100 karakter' });
+  }
+  return next();
+};
+
+export const validateLowStockThreshold = (req, res, next) => {
+  const threshold = req.query.low_stock_threshold;
+  if (
+    threshold !== undefined &&
+    (typeof threshold !== 'string' || !/^\d+$/.test(threshold) || Number(threshold) > 1000)
+  ) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'low_stock_threshold harus berupa bilangan bulat antara 0 dan 1000',
+    });
   }
   return next();
 };
@@ -80,6 +135,31 @@ export const validateProduct = (req, res, next) => {
     return res
       .status(400)
       .json({ status: 'error', message: 'Nama produk wajib berupa teks maksimal 150 karakter' });
+  }
+  if (typeof body.name === 'string') body.name = body.name.trim();
+  if (body.unit !== undefined) {
+    if (
+      typeof body.unit !== 'string' ||
+      body.unit.trim().length < 1 ||
+      body.unit.trim().length > 20
+    ) {
+      return res
+        .status(400)
+        .json({ status: 'error', message: 'unit harus berupa teks 1-20 karakter' });
+    }
+    body.unit = body.unit.trim();
+  }
+  if (body.image_url !== undefined && body.image_url !== null) {
+    try {
+      if (typeof body.image_url !== 'string') throw new Error('Invalid URL type');
+      const imageUrl = new URL(body.image_url);
+      if (!['http:', 'https:'].includes(imageUrl.protocol)) throw new Error('Invalid protocol');
+    } catch {
+      return res.status(400).json({
+        status: 'error',
+        message: 'image_url harus berupa URL http(s) yang valid atau null',
+      });
+    }
   }
   for (const key of ['selling_price', 'purchase_price']) {
     if (
@@ -100,8 +180,6 @@ export const validateProduct = (req, res, next) => {
       .json({ status: 'error', message: 'stock harus berupa bilangan bulat non-negatif' });
   }
   if (body.category_id !== undefined && body.category_id !== null) {
-    const uuidPattern =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
     if (typeof body.category_id !== 'string' || !uuidPattern.test(body.category_id)) {
       return res
         .status(400)
@@ -112,18 +190,19 @@ export const validateProduct = (req, res, next) => {
 };
 
 export const validateCategory = (req, res, next) => {
-  const { name } = req.body || {};
+  const body = req.body || {};
+  const { name } = body;
   if (typeof name !== 'string' || name.trim().length === 0 || name.trim().length > 100) {
     return res
       .status(400)
       .json({ status: 'error', message: 'Nama kategori wajib berupa teks maksimal 100 karakter' });
   }
+  body.name = name.trim();
   return next();
 };
 
 export const validateTransaction = (req, res, next) => {
   const { items } = req.body || {};
-  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   if (!Array.isArray(items) || items.length === 0 || items.length > 100) {
     return res
       .status(400)
@@ -133,9 +212,11 @@ export const validateTransaction = (req, res, next) => {
     items.some(
       (item) =>
         !item ||
+        typeof item.product_id !== 'string' ||
         !uuidPattern.test(item.product_id) ||
         !Number.isInteger(item.quantity) ||
-        item.quantity < 1,
+        item.quantity < 1 ||
+        item.quantity > 2147483647,
     )
   ) {
     return res.status(400).json({

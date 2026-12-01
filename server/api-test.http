@@ -9,7 +9,25 @@
 @cashierPassword = {{$dotenv CASHIER_PASSWORD}}
 
 # Urutan pakai: jalankan "Login owner" dan "Login cashier" dulu,
-# baru request lainnya. Jalankan bagian LOGOUT (7) dan RATE LIMIT (8) paling akhir.
+# baru request lainnya. Bagian 10 (LOGOUT) dan 11 (RATE LIMIT) paling akhir
+# karena mencabut token cashier dan bisa memblokir login sementara.
+#
+# Daftar bagian:
+#   1  Login berhasil
+#   2  Login gagal & register dihapus
+#   3  Akses terproteksi (auth)
+#   4  Kategori
+#   5  Produk - CRUD (#46)
+#   5B Produk - upload gambar (#47)
+#   5C Produk - hapus produk uji
+#   6  Transaksi & dashboard summary
+#   6B Transaksi - buat data untuk bukti dashboard (Pertemuan 12)
+#   6C Dashboard stats (Pertemuan 12)
+#   7  Search, filter & pagination produk (#48)
+#   8  Sanitasi input (Pertemuan 12)
+#   9  CORS (Pertemuan 12)
+#   10 Logout & token direvokasi
+#   11 Rate limit login
 #
 # Bagian 5B (upload gambar) membutuhkan file uji di folder ./test-assets/
 # (relatif terhadap lokasi file .http ini):
@@ -18,6 +36,9 @@
 #   dokumen.pdf           -> PDF apa saja
 #   palsu.jpg             -> file teks biasa yang diganti nama menjadi .jpg
 # Jangan commit folder test-assets/.
+#
+# PERINGATAN: bagian 5, 5B, 6B menulis data ke database.
+# Jalankan hanya pada database lokal/dev, bukan database bersama/produksi.
 
 ### ==========================================
 ### 1. LOGIN BERHASIL
@@ -424,7 +445,7 @@ DELETE {{baseUrl}}/products/bukan-uuid
 Authorization: Bearer {{ownerToken}}
 
 ### ==========================================
-### 6. TRANSAKSI & DASHBOARD
+### 6. TRANSAKSI & DASHBOARD SUMMARY
 ### ==========================================
 
 ### Transaksi (owner) -> 200, semua transaksi
@@ -435,43 +456,134 @@ Authorization: Bearer {{ownerToken}}
 GET {{baseUrl}}/transactions
 Authorization: Bearer {{cashierToken}}
 
-### Dashboard (owner) -> 200
+### Dashboard summary (owner) -> 200
 GET {{baseUrl}}/dashboard/summary
 Authorization: Bearer {{ownerToken}}
 
-### Dashboard (cashier) -> 403 jika khusus owner
+### Dashboard summary (cashier) -> 403 karena khusus owner
 GET {{baseUrl}}/dashboard/summary
 Authorization: Bearer {{cashierToken}}
 
 ### ==========================================
-### 7. LOGOUT & TOKEN DIREVOKASI (jalankan setelah bagian lain)
+### 6B. TRANSAKSI - BUAT DATA UNTUK BUKTI DASHBOARD (Pertemuan 12)
 ### ==========================================
+# Menulis data dan mengurangi stok. Jalankan HANYA di DB lokal/dev.
+# SESUAIKAN body transaksi (items / product_id / quantity / payment_method)
+# dengan docs/api-specification.md atau transactionRoutes.js.
 
-### Logout cashier -> 200
-# Sesuaikan path jika endpoint logout Anda berbeda
-POST {{baseUrl}}/auth/logout
-Authorization: Bearer {{cashierToken}}
-
-### Pakai token cashier yang sudah logout -> 401
-GET {{baseUrl}}/auth/me
-Authorization: Bearer {{cashierToken}}
-
-### ==========================================
-### 8. RATE LIMIT LOGIN (jalankan paling akhir)
-### ==========================================
-# Kirim request ini berkali-kali berturut-turut.
-# Setelah batas terlewati, harus muncul 429.
-# Setelah itu login bisa terblokir sementara; tunggu sebelum login lagi.
-POST {{baseUrl}}/auth/login
+### Buat produk uji dengan stok (owner) -> 201
+# @name createTxProduct
+POST {{baseUrl}}/products
 Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
 
 {
-  "email": "{{ownerEmail}}",
-  "password": "PasswordSalah123"
+  "name": "Produk Uji Transaksi",
+  "purchase_price": 8000,
+  "selling_price": 12000,
+  "stock": 50,
+  "unit": "pcs"
+}
+
+###
+@txProductId = {{createTxProduct.response.body.$.data.id}}
+
+### Buat transaksi pertama (cashier) -> 201/200
+POST {{baseUrl}}/transactions
+Content-Type: application/json
+Authorization: Bearer {{cashierToken}}
+
+{
+  "items": [
+    { "product_id": "{{txProductId}}", "quantity": 2 }
+  ],
+  "payment_method": "cash"
+}
+
+### Buat transaksi kedua (owner) -> 201/200
+POST {{baseUrl}}/transactions
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "items": [
+    { "product_id": "{{txProductId}}", "quantity": 3 }
+  ],
+  "payment_method": "cash"
+}
+
+### Transaksi quantity di luar rentang INTEGER -> 400
+POST {{baseUrl}}/transactions
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "items": [
+    { "product_id": "{{txProductId}}", "quantity": 99999999999 }
+  ],
+  "payment_method": "cash"
+}
+
+### Transaksi quantity nol -> 400
+POST {{baseUrl}}/transactions
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "items": [
+    { "product_id": "{{txProductId}}", "quantity": 0 }
+  ],
+  "payment_method": "cash"
 }
 
 ### ==========================================
-### 9. SEARCH, FILTER & PAGINATION PRODUK (#48)
+### 6C. DASHBOARD STATS (Pertemuan 12)
+### ==========================================
+
+### Stats (owner) -> 200, semua field berupa number
+# Setelah 6B: today_transactions dan today_sales harus > 0.
+# SCREENSHOT hasil request ini sebagai bukti (tutupi token jika terlihat).
+GET {{baseUrl}}/dashboard/stats
+Authorization: Bearer {{ownerToken}}
+
+### Stats (cashier) -> 200
+GET {{baseUrl}}/dashboard/stats
+Authorization: Bearer {{cashierToken}}
+
+### Stats tanpa token -> 401
+GET {{baseUrl}}/dashboard/stats
+
+### Stats token invalid -> 401
+GET {{baseUrl}}/dashboard/stats
+Authorization: Bearer token.ngawur.123
+
+### Stats dengan threshold kustom -> 200, low_stock berubah
+GET {{baseUrl}}/dashboard/stats?low_stock_threshold=100
+Authorization: Bearer {{ownerToken}}
+
+### Stats threshold bukan angka -> 400
+GET {{baseUrl}}/dashboard/stats?low_stock_threshold=abc
+Authorization: Bearer {{ownerToken}}
+
+### Stats threshold negatif -> 400
+GET {{baseUrl}}/dashboard/stats?low_stock_threshold=-1
+Authorization: Bearer {{ownerToken}}
+
+### Stats threshold desimal -> 400
+GET {{baseUrl}}/dashboard/stats?low_stock_threshold=5.5
+Authorization: Bearer {{ownerToken}}
+
+### Stats threshold lebih dari 1000 -> 400
+GET {{baseUrl}}/dashboard/stats?low_stock_threshold=1001
+Authorization: Bearer {{ownerToken}}
+
+### Hapus produk uji transaksi (owner) -> 200
+# Jalankan setelah screenshot. Riwayat transaksi tetap ada.
+DELETE {{baseUrl}}/products/{{txProductId}}
+Authorization: Bearer {{ownerToken}}
+
+### ==========================================
+### 7. SEARCH, FILTER & PAGINATION PRODUK (#48)
 ### ==========================================
 
 ### Cari produk berdasarkan nama
@@ -493,3 +605,153 @@ Authorization: Bearer {{ownerToken}}
 ### Search, filter kategori, dan pagination sekaligus
 GET {{baseUrl}}/products?search=kopi&category_id={{categoryId}}&page=2&limit=10
 Authorization: Bearer {{ownerToken}}
+
+### ==========================================
+### 8. SANITASI INPUT (Pertemuan 12)
+### ==========================================
+
+### category_id bukan UUID -> 400 (sebelumnya 500)
+GET {{baseUrl}}/products?category_id=abc
+Authorization: Bearer {{ownerToken}}
+
+### search lebih dari 100 karakter -> 400
+GET {{baseUrl}}/products?search=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Authorization: Bearer {{ownerToken}}
+
+### search dikirim dua kali -> 400
+GET {{baseUrl}}/products?search=a&search=b
+Authorization: Bearer {{ownerToken}}
+
+### search "%" diperlakukan literal -> 200, bukan semua produk
+GET {{baseUrl}}/products?search=%25
+Authorization: Bearer {{ownerToken}}
+
+### search "_" diperlakukan literal -> 200, bukan semua produk
+GET {{baseUrl}}/products?search=_
+Authorization: Bearer {{ownerToken}}
+
+### limit lebih dari 100 -> 400
+GET {{baseUrl}}/products?limit=101
+Authorization: Bearer {{ownerToken}}
+
+### page nol -> 400
+GET {{baseUrl}}/products?page=0
+Authorization: Bearer {{ownerToken}}
+
+### page bukan angka -> 400
+GET {{baseUrl}}/products?page=abc
+Authorization: Bearer {{ownerToken}}
+
+### Buat produk, unit hanya spasi -> 400
+POST {{baseUrl}}/products
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "name": "Produk Salah",
+  "selling_price": 1000,
+  "unit": "   "
+}
+
+### Buat produk, unit lebih dari 20 karakter -> 400
+POST {{baseUrl}}/products
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "name": "Produk Salah",
+  "selling_price": 1000,
+  "unit": "aaaaaaaaaaaaaaaaaaaaa"
+}
+
+### Buat produk, image_url bukan URL http(s) -> 400
+POST {{baseUrl}}/products
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "name": "Produk Salah",
+  "selling_price": 1000,
+  "image_url": "javascript:alert(1)"
+}
+
+### Buat produk, name hanya spasi -> 400
+POST {{baseUrl}}/products
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "name": "     ",
+  "selling_price": 1000
+}
+
+### Login, format email salah -> 400
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "bukan-email",
+  "password": "apapun123"
+}
+
+### Login, email lebih dari 254 karakter -> 400
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com",
+  "password": "apapun123"
+}
+
+### Kategori, nama hanya spasi -> 400
+POST {{baseUrl}}/categories
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "name": "     "
+}
+
+### ==========================================
+### 9. CORS (Pertemuan 12)
+### ==========================================
+# Origin yang diizinkan mengikuti CLIENT_URL di server/.env
+
+### Preflight dari origin yang diizinkan -> 204, ada Access-Control-Allow-Origin
+OPTIONS {{baseUrl}}/dashboard/stats
+Origin: http://localhost:5173
+Access-Control-Request-Method: GET
+Access-Control-Request-Headers: authorization
+
+### Preflight dari origin asing -> TIDAK ada header Access-Control-Allow-Origin
+OPTIONS {{baseUrl}}/dashboard/stats
+Origin: http://situs-asing.example.com
+Access-Control-Request-Method: GET
+Access-Control-Request-Headers: authorization
+
+### ==========================================
+### 10. LOGOUT & TOKEN DIREVOKASI (jalankan setelah bagian lain)
+### ==========================================
+
+### Logout cashier -> 200
+# Sesuaikan path jika endpoint logout Anda berbeda
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{cashierToken}}
+
+### Pakai token cashier yang sudah logout -> 401
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{cashierToken}}
+
+### ==========================================
+### 11. RATE LIMIT LOGIN (jalankan paling akhir)
+### ==========================================
+# Kirim request ini berkali-kali berturut-turut.
+# Setelah batas terlewati, harus muncul 429.
+# Setelah itu login bisa terblokir sementara; tunggu sebelum login lagi.
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{ownerEmail}}",
+  "password": "PasswordSalah123"
+}

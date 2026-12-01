@@ -57,6 +57,10 @@ const token = generateAuthToken({ id: userId, email: 'owner@example.com', role: 
 const request = (query = '') =>
   fetch(`${baseUrl}${query}`, { headers: { Authorization: `Bearer ${token}` } });
 const isCountQuery = ({ query }) => query.includes('COUNT(*) AS total');
+const returnNoProducts = () => {
+  handleProductQuery = async (query) =>
+    query.includes('COUNT(*) AS total') ? { rows: [{ total: '0' }] } : { rows: [] };
+};
 
 describe('product search, filtering, and pagination', () => {
   it('searches case-insensitively and matches a partial product name', async () => {
@@ -71,7 +75,10 @@ describe('product search, filtering, and pagination', () => {
     const body = await response.json();
 
     assert.equal(response.status, 200);
-    assert.deepEqual(body.data.map(({ name }) => name), ['Kopi Arabika', 'Teh Kopi', 'Kopi Susu']);
+    assert.deepEqual(
+      body.data.map(({ name }) => name),
+      ['Kopi Arabika', 'Teh Kopi', 'Kopi Susu'],
+    );
     const searchCall = calls.find((call) => !isCountQuery(call));
     assert.ok(searchCall.params.includes('%KoPi%'));
     assert.ok(!searchCall.query.includes('KoPi'));
@@ -79,9 +86,7 @@ describe('product search, filtering, and pagination', () => {
 
   it('returns an empty data array when the search keyword is not found', async () => {
     handleProductQuery = async (query) =>
-      query.includes('COUNT(*) AS total')
-        ? { rows: [{ total: '0' }] }
-        : { rows: [] };
+      query.includes('COUNT(*) AS total') ? { rows: [{ total: '0' }] } : { rows: [] };
 
     const response = await request('?search=tidak-ada');
     const body = await response.json();
@@ -89,6 +94,85 @@ describe('product search, filtering, and pagination', () => {
     assert.equal(response.status, 200);
     assert.deepEqual(body.data, []);
     assert.equal(calls.find((call) => !isCountQuery(call)).params[0], '%tidak-ada%');
+  });
+
+  it('treats percent, underscore, and backslash in search as literal characters', async () => {
+    handleProductQuery = async (query) =>
+      query.includes('COUNT(*) AS total') ? { rows: [{ total: '0' }] } : { rows: [] };
+
+    const response = await request('?search=%20%25_%5C%20');
+    assert.equal(response.status, 200);
+    const searchCall = calls.find((call) => !isCountQuery(call));
+    assert.equal(searchCall.params[0], '%\\%\\_\\\\%');
+    assert.ok(searchCall.query.includes("ESCAPE E'\\\\'"));
+  });
+
+  it('rejects overlong, repeated, and structured search values before querying the database', async () => {
+    for (const query of [`?search=${'a'.repeat(101)}`, '?search=a&search=b', '?search[a]=b']) {
+      const response = await request(query);
+
+      assert.equal(response.status, 400, query);
+      assert.deepEqual(await response.json(), {
+        status: 'error',
+        message: 'search harus berupa teks maksimal 100 karakter',
+      });
+      assert.equal(calls.length, 0, query);
+    }
+  });
+
+  it('accepts a search value exactly 100 characters long', async () => {
+    returnNoProducts();
+    const search = 'a'.repeat(100);
+    const response = await request(`?search=${search}`);
+
+    assert.equal(response.status, 200);
+    assert.ok(calls.length > 0);
+    assert.equal(calls.find((call) => !isCountQuery(call)).params[0], `%${search}%`);
+  });
+
+  it('treats an empty or whitespace-only search as no search filter', async () => {
+    returnNoProducts();
+    for (const query of ['?search=', '?search=%20%20']) {
+      const response = await request(query);
+
+      assert.equal(response.status, 200, query);
+      assert.ok(calls.length > 0, query);
+      assert.ok(
+        calls.every((call) => !call.query.includes('ILIKE')),
+        query,
+      );
+      calls = [];
+    }
+  });
+
+  it('keeps SQL injection strings in query parameters and out of SQL text', async () => {
+    returnNoProducts();
+    for (const search of ["' OR 1=1 --", "'; DROP TABLE products; --"]) {
+      const response = await request(`?search=${encodeURIComponent(search)}`);
+
+      assert.equal(response.status, 200, search);
+      assert.ok(calls.length > 0, search);
+      assert.ok(
+        calls.every(({ query }) => !query.includes(search)),
+        search,
+      );
+      assert.ok(
+        calls.every(({ params }) => params.includes(`%${search}%`)),
+        search,
+      );
+      calls = [];
+    }
+  });
+
+  it('accepts Unicode and emoji totaling 100 JavaScript string units', async () => {
+    returnNoProducts();
+    const search = '🙂'.repeat(50);
+    assert.equal(search.length, 100);
+
+    const response = await request(`?search=${encodeURIComponent(search)}`);
+
+    assert.equal(response.status, 200);
+    assert.equal(calls.find((call) => !isCountQuery(call)).params[0], `%${search}%`);
   });
 
   it('filters products by category_id', async () => {
@@ -101,7 +185,10 @@ describe('product search, filtering, and pagination', () => {
     const body = await response.json();
 
     assert.equal(response.status, 200);
-    assert.deepEqual(body.data.map(({ name }) => name), ['Kopi Arabika', 'Teh Kopi']);
+    assert.deepEqual(
+      body.data.map(({ name }) => name),
+      ['Kopi Arabika', 'Teh Kopi'],
+    );
     assert.ok(calls.every(({ params }) => params[0] === categoryId));
   });
 
@@ -121,15 +208,16 @@ describe('product search, filtering, and pagination', () => {
     const body = await response.json();
 
     assert.equal(response.status, 200);
-    assert.deepEqual(body.data.map(({ name }) => name), ['Kopi Arabika', 'Teh Kopi']);
+    assert.deepEqual(
+      body.data.map(({ name }) => name),
+      ['Kopi Arabika', 'Teh Kopi'],
+    );
     assert.deepEqual(calls[0].params.slice(0, 2), ['%kopi%', categoryId]);
   });
 
   it('uses page=1 and limit=20 by default', async () => {
     handleProductQuery = async (query) =>
-      query.includes('COUNT(*) AS total')
-        ? { rows: [{ total: '1' }] }
-        : { rows: [products[0]] };
+      query.includes('COUNT(*) AS total') ? { rows: [{ total: '1' }] } : { rows: [products[0]] };
 
     const response = await request();
     const body = await response.json();
@@ -141,9 +229,7 @@ describe('product search, filtering, and pagination', () => {
 
   it('accepts the maximum limit of 100', async () => {
     handleProductQuery = async (query) =>
-      query.includes('COUNT(*) AS total')
-        ? { rows: [{ total: '0' }] }
-        : { rows: [] };
+      query.includes('COUNT(*) AS total') ? { rows: [{ total: '0' }] } : { rows: [] };
 
     const response = await request('?limit=100');
     const body = await response.json();
@@ -155,8 +241,12 @@ describe('product search, filtering, and pagination', () => {
 
   it('rejects zero, negative, and non-numeric page and limit values', async () => {
     for (const [key, value] of [
-      ['page', '0'], ['page', '-1'], ['page', 'abc'],
-      ['limit', '0'], ['limit', '-1'], ['limit', 'abc'],
+      ['page', '0'],
+      ['page', '-1'],
+      ['page', 'abc'],
+      ['limit', '0'],
+      ['limit', '-1'],
+      ['limit', 'abc'],
     ]) {
       const response = await request(`?${key}=${encodeURIComponent(value)}`);
       assert.equal(response.status, 400, `${key}=${value}`);
@@ -174,9 +264,7 @@ describe('product search, filtering, and pagination', () => {
 
   it('calculates the offset correctly for pages after the first', async () => {
     handleProductQuery = async (query) =>
-      query.includes('COUNT(*) AS total')
-        ? { rows: [{ total: '45' }] }
-        : { rows: [products[0]] };
+      query.includes('COUNT(*) AS total') ? { rows: [{ total: '45' }] } : { rows: [products[0]] };
 
     const response = await request('?page=3&limit=10');
     const body = await response.json();
@@ -188,9 +276,7 @@ describe('product search, filtering, and pagination', () => {
 
   it('returns accurate pagination metadata when total is zero', async () => {
     handleProductQuery = async (query) =>
-      query.includes('COUNT(*) AS total')
-        ? { rows: [{ total: '0' }] }
-        : { rows: [] };
+      query.includes('COUNT(*) AS total') ? { rows: [{ total: '0' }] } : { rows: [] };
 
     const response = await request('?page=2&limit=10');
     const body = await response.json();

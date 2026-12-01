@@ -21,6 +21,7 @@ const product = {
 let server;
 let baseUrl;
 let handleProductQuery;
+let calls;
 
 before(async () => {
   server = app.listen(0, '127.0.0.1');
@@ -32,11 +33,13 @@ before(async () => {
 });
 
 beforeEach((t) => {
+  calls = [];
   handleProductQuery = async () => ({ rows: [], rowCount: 0 });
   t.mock.method(pool, 'query', async (query, ...args) => {
     if (typeof query === 'string' && query.includes('FROM revoked_tokens')) {
       return { rows: [], rowCount: 0 };
     }
+    calls.push({ query, params: args[0] || [] });
     return handleProductQuery(query, ...args);
   });
 });
@@ -82,6 +85,15 @@ describe('product endpoints', () => {
     assert.equal(body.status, 'success');
     assert.deepEqual(body.data, [product]);
     assert.deepEqual(body.pagination, { page: 1, limit: 20, total: 1, totalPages: 1 });
+  });
+
+  it('rejects a category_id query that is not a UUID before querying the database', async () => {
+    const response = await request('?category_id=abc');
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), {
+      status: 'error',
+      message: 'category_id harus berupa UUID yang valid',
+    });
   });
 
   it('gets a product by UUID and returns 404 for an unknown UUID', async () => {
@@ -152,6 +164,57 @@ describe('product endpoints', () => {
 
     const empty = await request(`/${productId}`, { method: 'PUT', body: {} });
     assert.equal(empty.status, 400);
+  });
+
+  it('trims names and units and validates product unit and image_url', async () => {
+    handleProductQuery = async () => ({ rows: [product] });
+    const created = await request('', {
+      method: 'POST',
+      body: { name: '  Produk Uji  ', selling_price: 15000, unit: '  box  ' },
+    });
+    assert.equal(created.status, 201);
+    assert.equal(calls.at(-1).params[1], 'Produk Uji');
+    assert.equal(calls.at(-1).params[5], 'box');
+
+    const updated = await request(`/${productId}`, {
+      method: 'PUT',
+      body: { name: '  Produk Edit  ' },
+    });
+    assert.equal(updated.status, 200);
+    assert.equal(calls.at(-1).params[0], 'Produk Edit');
+
+    for (const body of [
+      { name: '   ', selling_price: 10 },
+      { name: 'Produk', selling_price: 10, unit: '  ' },
+      { name: 'Produk', selling_price: 10, unit: 'x'.repeat(21) },
+      { name: 'Produk', selling_price: 10, image_url: 'javascript:alert(1)' },
+      { name: 'Produk', selling_price: 10, image_url: 42 },
+    ]) {
+      const response = await request('', { method: 'POST', body });
+      assert.equal(response.status, 400);
+    }
+  });
+
+  it('accepts a 20-character unit and rejects 21 characters with 400', async () => {
+    handleProductQuery = async () => ({ rows: [product] });
+    const accepted = await request('', {
+      method: 'POST',
+      body: { name: 'Produk Uji', selling_price: 15000, unit: 'x'.repeat(20) },
+    });
+    assert.equal(accepted.status, 201);
+    assert.equal(calls.at(-1).params[5], 'x'.repeat(20));
+
+    const callCount = calls.length;
+    const rejected = await request('', {
+      method: 'POST',
+      body: { name: 'Produk Uji', selling_price: 15000, unit: 'x'.repeat(21) },
+    });
+    assert.equal(rejected.status, 400);
+    assert.deepEqual(await rejected.json(), {
+      status: 'error',
+      message: 'unit harus berupa teks 1-20 karakter',
+    });
+    assert.equal(calls.length, callCount);
   });
 
   it('deletes a product and returns 404 when the UUID does not exist', async () => {

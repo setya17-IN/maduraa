@@ -12,6 +12,7 @@ import productImageUpload from '../middlewares/productImageUpload.js';
 import {
   authorizeRoles,
   validatePagination,
+  validateProductQuery,
   validateProduct,
   validateRequired,
   validateIdParam,
@@ -19,7 +20,7 @@ import {
 
 const router = express.Router();
 
-router.get('/', verifyToken, validatePagination, getProducts);
+router.get('/', verifyToken, validatePagination, validateProductQuery, getProducts);
 router.get('/:id', verifyToken, validateIdParam, getProductById);
 router.post(
   '/',
