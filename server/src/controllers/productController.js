@@ -8,6 +8,27 @@ const supportedImageTypes = {
   'image/png': 'png',
 };
 
+export const getProductStats = async (_req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT
+        (SELECT COUNT(*)::int FROM products) AS total_products,
+        (SELECT COUNT(*)::int FROM products WHERE stock > 0 AND stock <= min_stock) AS low_stock_count,
+        (SELECT COUNT(*)::int FROM products WHERE stock = 0) AS out_of_stock_count,
+        COALESCE((SELECT SUM(stock * purchase_price)::float8 FROM products), 0)::float8 AS inventory_value,
+        COALESCE((
+          SELECT ROUND(AVG((selling_price - purchase_price) / selling_price * 100), 2)::float8
+          FROM products
+          WHERE selling_price > 0
+        ), 0)::float8 AS average_margin
+    `);
+
+    return successResponse(res, 'Statistik produk berhasil diambil', result.rows[0]);
+  } catch (error) {
+    return errorResponse(res, error.message);
+  }
+};
+
 // GET /api/v1/products — Daftar produk (dengan pagination & search)
 export const getProducts = async (req, res) => {
   try {

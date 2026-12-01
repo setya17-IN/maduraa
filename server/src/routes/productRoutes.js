@@ -1,6 +1,7 @@
 ﻿import express from 'express';
 import {
   getProducts,
+  getProductStats,
   getProductById,
   createProduct,
   updateProduct,
@@ -21,6 +22,7 @@ import {
 const router = express.Router();
 
 router.get('/', verifyToken, validatePagination, validateProductQuery, getProducts);
+router.get('/stats', verifyToken, authorizeRoles('owner', 'cashier'), getProductStats);
 router.get('/:id', verifyToken, validateIdParam, getProductById);
 router.post(
   '/',
