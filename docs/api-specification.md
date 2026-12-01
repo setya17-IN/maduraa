@@ -172,7 +172,7 @@ Request `POST /products` (nama dan `selling_price` wajib):
 ```
 
 Untuk `PUT`, kirim satu atau lebih field yang ingin diubah dari daftar field tersebut. Field yang tidak dikirim tidak diubah.
-Nama produk di-trim dan wajib berisi 1–150 karakter. `unit`, jika dikirim, harus berupa string 1–50 karakter setelah trim. `image_url`, jika dikirim, harus URL `http`/`https` yang valid atau `null`.
+Nama produk di-trim dan wajib berisi 1–150 karakter. `unit`, jika dikirim, harus berupa string 1–20 karakter setelah trim (mengikuti batas kolom `products.unit` di database). `image_url`, jika dikirim, harus URL `http`/`https` yang valid atau `null`.
 
 ### Mengunggah gambar produk
 

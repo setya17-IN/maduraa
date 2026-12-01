@@ -141,11 +141,11 @@ export const validateProduct = (req, res, next) => {
     if (
       typeof body.unit !== 'string' ||
       body.unit.trim().length < 1 ||
-      body.unit.trim().length > 50
+      body.unit.trim().length > 20
     ) {
       return res
         .status(400)
-        .json({ status: 'error', message: 'unit harus berupa teks 1-50 karakter' });
+        .json({ status: 'error', message: 'unit harus berupa teks 1-20 karakter' });
     }
     body.unit = body.unit.trim();
   }

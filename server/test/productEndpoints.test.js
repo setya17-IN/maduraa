@@ -186,13 +186,35 @@ describe('product endpoints', () => {
     for (const body of [
       { name: '   ', selling_price: 10 },
       { name: 'Produk', selling_price: 10, unit: '  ' },
-      { name: 'Produk', selling_price: 10, unit: 'x'.repeat(51) },
+      { name: 'Produk', selling_price: 10, unit: 'x'.repeat(21) },
       { name: 'Produk', selling_price: 10, image_url: 'javascript:alert(1)' },
       { name: 'Produk', selling_price: 10, image_url: 42 },
     ]) {
       const response = await request('', { method: 'POST', body });
       assert.equal(response.status, 400);
     }
+  });
+
+  it('accepts a 20-character unit and rejects 21 characters with 400', async () => {
+    handleProductQuery = async () => ({ rows: [product] });
+    const accepted = await request('', {
+      method: 'POST',
+      body: { name: 'Produk Uji', selling_price: 15000, unit: 'x'.repeat(20) },
+    });
+    assert.equal(accepted.status, 201);
+    assert.equal(calls.at(-1).params[5], 'x'.repeat(20));
+
+    const callCount = calls.length;
+    const rejected = await request('', {
+      method: 'POST',
+      body: { name: 'Produk Uji', selling_price: 15000, unit: 'x'.repeat(21) },
+    });
+    assert.equal(rejected.status, 400);
+    assert.deepEqual(await rejected.json(), {
+      status: 'error',
+      message: 'unit harus berupa teks 1-20 karakter',
+    });
+    assert.equal(calls.length, callCount);
   });
 
   it('deletes a product and returns 404 when the UUID does not exist', async () => {

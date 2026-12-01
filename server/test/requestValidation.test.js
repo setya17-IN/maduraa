@@ -101,6 +101,13 @@ describe('request validation', () => {
     assert.equal(run(validateProduct, { body }).passed, true);
     assert.equal(body.name, 'Kopi');
     assert.equal(body.unit, 'pcs');
+    assert.equal(run(validateProduct, { body: { unit: 'x'.repeat(20) } }).passed, true);
+    const oversizedUnit = run(validateProduct, { body: { unit: 'x'.repeat(21) } });
+    assert.equal(oversizedUnit.statusCode, 400);
+    assert.deepEqual(oversizedUnit.body, {
+      status: 'error',
+      message: 'unit harus berupa teks 1-20 karakter',
+    });
     assert.equal(run(validateProduct, { body: { image_url: null } }).passed, true);
     assert.equal(run(validateProduct, { body: { image_url: 'file:///tmp/a' } }).statusCode, 400);
   });

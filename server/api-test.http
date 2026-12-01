@@ -653,7 +653,7 @@ Authorization: Bearer {{ownerToken}}
   "unit": "   "
 }
 
-### Buat produk, unit lebih dari 50 karakter -> 400
+### Buat produk, unit lebih dari 20 karakter -> 400
 POST {{baseUrl}}/products
 Content-Type: application/json
 Authorization: Bearer {{ownerToken}}
@@ -661,7 +661,7 @@ Authorization: Bearer {{ownerToken}}
 {
   "name": "Produk Salah",
   "selling_price": 1000,
-  "unit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  "unit": "aaaaaaaaaaaaaaaaaaaaa"
 }
 
 ### Buat produk, image_url bukan URL http(s) -> 400
