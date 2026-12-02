@@ -91,7 +91,7 @@ export const validatePagination = (req, res, next) => {
 };
 
 export const validateProductQuery = (req, res, next) => {
-  const { category_id: categoryId, search } = req.query;
+  const { category_id: categoryId, search, status, low_stock: lowStock } = req.query;
   const hasStructuredSearch = Object.keys(req.query).some((key) => key.startsWith('search['));
   if (
     categoryId !== undefined &&
@@ -108,6 +108,14 @@ export const validateProductQuery = (req, res, next) => {
     return res
       .status(400)
       .json({ status: 'error', message: 'search harus berupa teks maksimal 100 karakter' });
+  }
+  if (status !== undefined && !['active', 'inactive'].includes(status)) {
+    return res.status(400).json({ status: 'error', message: 'status harus active atau inactive' });
+  }
+  if (lowStock !== undefined && !['true', 'false'].includes(lowStock)) {
+    return res
+      .status(400)
+      .json({ status: 'error', message: 'low_stock harus bernilai true atau false' });
   }
   return next();
 };
@@ -149,6 +157,27 @@ export const validateProduct = (req, res, next) => {
     }
     body.unit = body.unit.trim();
   }
+  if (body.sku !== undefined && body.sku !== null) {
+    if (typeof body.sku !== 'string' || body.sku.trim().length > 100) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'sku harus berupa teks maksimal 100 karakter atau null',
+      });
+    }
+    body.sku = body.sku.trim() || null;
+  }
+  if (body.is_active !== undefined && typeof body.is_active !== 'boolean') {
+    return res.status(400).json({ status: 'error', message: 'is_active harus berupa boolean' });
+  }
+  if (
+    body.min_stock !== undefined &&
+    (!Number.isInteger(body.min_stock) || body.min_stock < 0 || body.min_stock > 2147483647)
+  ) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'min_stock harus berupa bilangan bulat antara 0 dan 2147483647',
+    });
+  }
   if (body.image_url !== undefined && body.image_url !== null) {
     try {
       if (typeof body.image_url !== 'string') throw new Error('Invalid URL type');
@@ -173,7 +202,9 @@ export const validateProduct = (req, res, next) => {
   }
   if (
     body.stock !== undefined &&
-    (!Number.isInteger(Number(body.stock)) || Number(body.stock) < 0)
+    (!Number.isInteger(Number(body.stock)) ||
+      Number(body.stock) < 0 ||
+      Number(body.stock) > 2147483647)
   ) {
     return res
       .status(400)

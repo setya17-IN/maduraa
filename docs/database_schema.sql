@@ -48,16 +48,42 @@ CREATE TABLE IF NOT EXISTS categories (
 
 CREATE TABLE IF NOT EXISTS products (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  category_id UUID REFERENCES categories(id),
+  category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
   name TEXT NOT NULL,
-  purchase_price NUMERIC NOT NULL DEFAULT 0,
-  selling_price NUMERIC NOT NULL DEFAULT 0,
-  stock INTEGER NOT NULL DEFAULT 0,
-  unit VARCHAR,
+  purchase_price NUMERIC(12, 2) DEFAULT 0,
+  selling_price NUMERIC(12, 2) DEFAULT 0,
+  stock INTEGER DEFAULT 0,
+  unit VARCHAR(20),
   image_url TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  -- Legacy Supabase columns; the API uses category_id and normalized prices.
+  category VARCHAR(100) NOT NULL DEFAULT 'Umum',
+  price NUMERIC(10, 2) NOT NULL DEFAULT 0,
+  description TEXT,
+  sku VARCHAR(100),
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  min_stock INTEGER NOT NULL DEFAULT 5
 );
+
+-- SKU is unique without regard to letter case; null values remain unrestricted.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_products_sku_lower_unique
+  ON public.products (lower(sku)) WHERE sku IS NOT NULL;
+
+-- Keep the product minimum-stock constraint addition safe to rerun.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'products_min_stock_nonnegative'
+      AND conrelid = 'public.products'::regclass
+  ) THEN
+    ALTER TABLE public.products
+      ADD CONSTRAINT products_min_stock_nonnegative CHECK (min_stock >= 0);
+  END IF;
+END
+$$;
 
 -- Keep existing databases compatible with controllers that update this column.
 ALTER TABLE products
