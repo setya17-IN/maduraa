@@ -186,7 +186,7 @@ Nama produk di-trim dan wajib berisi 1–150 karakter. `unit`, jika dikirim, har
 
 `GET /products/stats` dapat diakses role `owner` dan `cashier`. Statistik mencakup seluruh produk dan tidak terpengaruh query pencarian, filter, atau pagination. `data` berisi angka: `total_products`, `low_stock_count`, `out_of_stock_count`, `inventory_value` (jumlah `stock * purchase_price`), dan `average_margin` (rata-rata sederhana per produk dari `(selling_price - purchase_price) / selling_price * 100`, hanya produk dengan `selling_price > 0`, dibulatkan dua desimal; `0` jika tidak ada data).
 
-Definisi stok menipis berbeda menurut endpoint: `/products` dan `/products/stats` memakai `stock > 0 AND stock <= min_stock` per produk (`min_stock` default `5`); `/dashboard/stats` memakai threshold global default `10`; `/dashboard/summary` memakai `stock <= 5`. Stok habis (`stock = 0`) dihitung terpisah dari stok menipis produk.
+Definisi stok menipis berbeda menurut endpoint: `/products` dan `/products/stats` memakai `stock > 0 AND stock <= min_stock` per produk (`min_stock` default `5`); `/dashboard/stats` memakai threshold global default `10`; `/dashboard/summary` memakai `stock <= COALESCE(min_stock, 5)` dan hanya menampilkan produk aktif. Stok habis (`stock = 0`) dihitung terpisah dari stok menipis produk.
 
 **Urutan rilis:** jalankan migrasi database terlebih dahulu, lalu merge kode backend. Jangan merge kode sebelum migrasi dijalankan.
 
@@ -252,6 +252,33 @@ Request:
 | GET    | `/reports/sales`     | Ringkasan laporan penjualan dengan filter periode                                   |
 
 Dashboard response `data` memuat `today_revenue`, `month_revenue`, `today_transactions`, `month_profit_estimate`, `top_products`, dan `low_stock_products`.
+
+Setiap item `low_stock_products` memuat `id`, `name`, `stock`, `min_stock`, dan `unit`.
+
+Contoh response `GET /dashboard/summary`:
+
+```json
+{
+  "status": "success",
+  "message": "Dashboard summary berhasil diambil",
+  "data": {
+    "today_revenue": 0,
+    "month_revenue": 0,
+    "today_transactions": 0,
+    "month_profit_estimate": 0,
+    "top_products": [],
+    "low_stock_products": [
+      {
+        "id": "<uuid>",
+        "name": "Kopi",
+        "stock": 3,
+        "min_stock": 5,
+        "unit": "pcs"
+      }
+    ]
+  }
+}
+```
 
 `GET /dashboard/stats` menerima query opsional `low_stock_threshold` (default `10`, integer `0`–`1000`). Response `data` memuat `total_products`, `total_stock`, `inventory_value`, `out_of_stock`, `low_stock`, `total_categories`, `today_transactions`, `today_sales`, `month_transactions`, dan `month_sales`. Contoh berikut adalah hasil curl lokal.
 
