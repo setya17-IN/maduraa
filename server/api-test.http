@@ -818,3 +818,7 @@ Content-Type: application/json
   "email": "{{ownerEmail}}",
   "password": "PasswordSalah123"
 }
+
+### Laporan penjualan (owner) -> 200
+GET {{baseUrl}}/reports/sales
+Authorization: Bearer {{ownerToken}}
