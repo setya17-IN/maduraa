@@ -15,12 +15,18 @@ Semua endpoint menggunakan prefix `/api/v1`. Contoh memakai `http://localhost:50
 
 | Method | Endpoint  | Auth  | Fungsi               |
 | ------ | --------- | ----- | -------------------- |
-| GET    | `/health` | Tidak | Memeriksa server API |
+| GET    | `/health` | Tidak | Memeriksa server API dan koneksi database |
 
-Contoh response `200`:
+Health check menjalankan `SELECT 1` ke database dengan timeout 3 detik. Jika database tersedia, response `200`:
 
 ```json
-{ "status": "ok", "timestamp": "2026-10-21T00:00:00.000Z" }
+{ "status": "ok", "db": "up", "timestamp": "2026-10-21T00:00:00.000Z" }
+```
+
+Jika koneksi gagal atau timeout, response `503` tanpa detail error database:
+
+```json
+{ "status": "error", "db": "down", "timestamp": "2026-10-21T00:00:00.000Z" }
 ```
 
 ## Authentication

@@ -5,18 +5,14 @@ const { default: app } = await import('./app.js');
 
 const port = env.port;
 
-let server;
+const server = app.listen(port, () => {
+  console.log(`Server backend "maduraa" berjalan di port ${port}`);
+});
 
-try {
-  await pool.query('SELECT 1');
-  server = app.listen(port, () => {
-    console.log(`Server backend "maduraa" berjalan di port ${port}`);
-  });
-} catch (error) {
-  console.error('Database connection failed; server was not started:', error.message);
-  await pool.end();
-  process.exitCode = 1;
-}
+pool
+  .query('SELECT 1')
+  .then(() => console.log('Database connection established.'))
+  .catch((error) => console.error('Database connection failed; server remains available:', error.message));
 
 const shutdown = async (signal) => {
   console.log(`${signal} received; shutting down`);
