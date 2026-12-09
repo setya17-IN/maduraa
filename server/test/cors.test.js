@@ -1,14 +1,21 @@
 import assert from 'node:assert/strict';
-import { after, before, describe, it } from 'node:test';
+import { after, before, beforeEach, describe, it } from 'node:test';
 
 process.env.CLIENT_URL = 'https://allowed-a.example, https://allowed-b.example';
 process.env.DATABASE_URL ??= 'postgresql://test:test@127.0.0.1:5432/test';
 process.env.JWT_SECRET ??= 'cors-test-secret-at-least-32-characters-long';
 
-const { default: app } = await import('../src/app.js');
+const [{ default: app }, { default: pool }] = await Promise.all([
+  import('../src/app.js'),
+  import('../src/config/db.js'),
+]);
 
 let server;
 let baseUrl;
+
+beforeEach((t) => {
+  t.mock.method(pool, 'query', async () => ({ rows: [{ '?column?': 1 }], rowCount: 1 }));
+});
 
 before(async () => {
   server = app.listen(0, '127.0.0.1');
@@ -25,6 +32,7 @@ after(async () => {
       server.close((error) => (error ? reject(error) : resolve()));
     });
   }
+  await pool.end();
 });
 
 const preflight = (origin) =>

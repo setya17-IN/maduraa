@@ -14,6 +14,7 @@ const [{ default: app }, { default: pool }, { generateAuthToken }] = await Promi
 let server;
 let baseUrl;
 let revokedJtiForTest = null;
+let healthQuery;
 
 before(async () => {
   server = app.listen(0, '127.0.0.1');
@@ -25,8 +26,10 @@ before(async () => {
 });
 
 beforeEach((t) => {
+  healthQuery = async () => ({ rows: [{ '?column?': 1 }], rowCount: 1 });
   const originalQuery = pool.query.bind(pool);
   t.mock.method(pool, 'query', async (query, ...args) => {
+    if (query === 'SELECT 1') return healthQuery();
     if (typeof query === 'string' && query.includes('FROM revoked_tokens')) {
       const isRevoked = revokedJtiForTest !== null && args[0]?.[0] === revokedJtiForTest;
       return { rowCount: isRevoked ? 1 : 0, rows: isRevoked ? [{}] : [] };
@@ -55,7 +58,32 @@ describe('HTTP API middleware integration', () => {
   it('serves the health endpoint', async () => {
     const response = await fetch(`${baseUrl}/health`);
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).status, 'ok');
+    const body = await response.json();
+    assert.deepEqual({ status: body.status, db: body.db }, { status: 'ok', db: 'up' });
+    assert.ok(Number.isNaN(Date.parse(body.timestamp)) === false);
+  });
+
+  it('reports database failures without returning internal error details', async () => {
+    healthQuery = async () => {
+      throw new Error('private database connection detail');
+    };
+    const response = await fetch(`${baseUrl}/health`);
+    const body = await response.json();
+    assert.equal(response.status, 503);
+    assert.deepEqual({ status: body.status, db: body.db }, { status: 'error', db: 'down' });
+    assert.ok(Number.isNaN(Date.parse(body.timestamp)) === false);
+    assert.equal(JSON.stringify(body).includes('private database connection detail'), false);
+  });
+
+  it('times out a slow database health query', async () => {
+    healthQuery = () =>
+      new Promise((resolve) => {
+        setTimeout(() => resolve({ rows: [{ '?column?': 1 }], rowCount: 1 }), 3100);
+      });
+    const response = await fetch(`${baseUrl}/health`);
+    const body = await response.json();
+    assert.equal(response.status, 503);
+    assert.deepEqual({ status: body.status, db: body.db }, { status: 'error', db: 'down' });
   });
 
   it('rejects missing and invalid bearer tokens', async () => {

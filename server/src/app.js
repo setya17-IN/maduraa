@@ -2,6 +2,7 @@
 import cors from 'cors';
 import helmet from 'helmet';
 import { env } from './config/env.js';
+import pool from './config/db.js';
 
 import authRoutes from './routes/authRoutes.js';
 import categoryRoutes from './routes/categoryRoutes.js';
@@ -23,7 +24,7 @@ const allowedOrigins = new Set(
 );
 
 app.use(helmet());
-app.set('trust proxy', false);
+app.set('trust proxy', env.nodeEnv === 'production' ? 1 : false);
 app.use(express.json({ limit: '1mb' }));
 app.use(
   cors({
@@ -36,8 +37,24 @@ app.use(
   }),
 );
 
-app.get('/api/v1/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+app.get('/api/v1/health', async (_req, res) => {
+  let timeoutId;
+  try {
+    await Promise.race([
+      pool.query('SELECT 1'),
+      new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error('Health check database timeout')), 3000);
+      }),
+    ]);
+    return res.json({ status: 'ok', db: 'up', timestamp: new Date().toISOString() });
+  } catch (error) {
+    console.error('Health check database query failed:', error);
+    return res
+      .status(503)
+      .json({ status: 'error', db: 'down', timestamp: new Date().toISOString() });
+  } finally {
+    clearTimeout(timeoutId);
+  }
 });
 
 app.use('/api/v1/auth', authRoutes);
