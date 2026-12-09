@@ -91,6 +91,54 @@ Kirim header `Authorization: Bearer <token>` yang sedang digunakan. Response `20
 
 Token dicabut di tabel `revoked_tokens` dan tidak dapat digunakan kembali. Login menghasilkan token dengan ID unik (`jti`). Jalankan definisi tabel tersebut dari `docs/database_schema.sql` pada database sebelum memakai endpoint ini.
 
+## Profil warung
+
+| Method | Endpoint  | Auth         | Fungsi                                      |
+| ------ | --------- | ------------ | ------------------------------------------- |
+| GET    | `/profile` | Bearer token | Mengambil profil pengguna dan profil warung |
+| PUT    | `/profile` | Owner        | Memperbarui nama owner dan informasi warung |
+
+Sistem saat ini mengasumsikan satu warung dan satu owner. Profil owner dipakai sebagai sumber `store_name` dan `whatsapp_number` untuk akun cashier; bila terdapat lebih dari satu owner, cashier membaca profil owner dengan `created_at` paling awal.
+
+### `GET /profile`
+
+Role `owner` dan `cashier` dapat mengakses endpoint ini. Profil pengguna (termasuk `owner_name`, yang berasal dari kolom `profiles.name`) selalu dibaca dari database. Untuk cashier, `store_name` dan `whatsapp_number` berasal dari profil owner.
+
+Response `200`:
+
+```json
+{
+  "status": "success",
+  "message": "Profil warung berhasil diambil",
+  "data": {
+    "id": "<uuid>",
+    "owner_name": "Pemilik Warung",
+    "email": "owner@example.com",
+    "role": "owner",
+    "store_name": "Warung Maduraa",
+    "whatsapp_number": null
+  }
+}
+```
+
+`whatsapp_number` tetap `null` jika belum diisi. Profil pengguna atau profil owner yang tidak ditemukan menghasilkan `404`; token tidak ada/tidak valid menghasilkan `401`.
+
+### `PUT /profile`
+
+Hanya role `owner` yang dapat memperbarui profil. Semua field dikirim sebagai JSON:
+
+```json
+{
+  "owner_name": "Pemilik Warung",
+  "store_name": "Warung Maduraa",
+  "whatsapp_number": "081234567890"
+}
+```
+
+`owner_name` dan `store_name` wajib berupa string yang tidak kosong setelah trim dan maksimal 100 karakter. `whatsapp_number` opsional; `null` atau string kosong disimpan sebagai `null`. Jika diisi, format harus sesuai `08` diikuti 8–13 digit atau `628` diikuti 8–12 digit. Nilai string di-trim sebelum disimpan.
+
+Response `200` menggunakan envelope umum dengan pesan `Profil warung berhasil diperbarui` dan `data` dalam bentuk yang sama seperti GET. Data respons berasal dari hasil update database. Nilai tidak valid menghasilkan `400` dengan format `{ "status": "error", "message": "<pesan yang menyebut field bermasalah>" }`. Token tidak ada/tidak valid menghasilkan `401`; role cashier menghasilkan `403`; profil owner tidak ditemukan menghasilkan `404`.
+
 ## Categories
 
 Semua endpoint kategori memerlukan Bearer token. Membuat, mengubah, dan menghapus kategori hanya untuk role `owner`.
@@ -186,7 +234,7 @@ Nama produk di-trim dan wajib berisi 1–150 karakter. `unit`, jika dikirim, har
 
 `GET /products/stats` dapat diakses role `owner` dan `cashier`. Statistik mencakup seluruh produk dan tidak terpengaruh query pencarian, filter, atau pagination. `data` berisi angka: `total_products`, `low_stock_count`, `out_of_stock_count`, `inventory_value` (jumlah `stock * purchase_price`), dan `average_margin` (rata-rata sederhana per produk dari `(selling_price - purchase_price) / selling_price * 100`, hanya produk dengan `selling_price > 0`, dibulatkan dua desimal; `0` jika tidak ada data).
 
-Definisi stok menipis berbeda menurut endpoint: `/products` dan `/products/stats` memakai `stock > 0 AND stock <= min_stock` per produk (`min_stock` default `5`); `/dashboard/stats` memakai threshold global default `10`; `/dashboard/summary` memakai `stock <= 5`. Stok habis (`stock = 0`) dihitung terpisah dari stok menipis produk.
+Definisi stok menipis berbeda menurut endpoint: `/products` dan `/products/stats` memakai `stock > 0 AND stock <= min_stock` per produk (`min_stock` default `5`); `/dashboard/stats` memakai threshold global default `10`; `/dashboard/summary` memakai `stock <= COALESCE(min_stock, 5)` dan hanya menampilkan produk aktif. Stok habis (`stock = 0`) dihitung terpisah dari stok menipis produk.
 
 **Urutan rilis:** jalankan migrasi database terlebih dahulu, lalu merge kode backend. Jangan merge kode sebelum migrasi dijalankan.
 
@@ -253,6 +301,33 @@ Request:
 
 Dashboard response `data` memuat `today_revenue`, `month_revenue`, `today_transactions`, `month_profit_estimate`, `top_products`, dan `low_stock_products`.
 
+Setiap item `low_stock_products` memuat `id`, `name`, `stock`, `min_stock`, dan `unit`.
+
+Contoh response `GET /dashboard/summary`:
+
+```json
+{
+  "status": "success",
+  "message": "Dashboard summary berhasil diambil",
+  "data": {
+    "today_revenue": 0,
+    "month_revenue": 0,
+    "today_transactions": 0,
+    "month_profit_estimate": 0,
+    "top_products": [],
+    "low_stock_products": [
+      {
+        "id": "<uuid>",
+        "name": "Kopi",
+        "stock": 3,
+        "min_stock": 5,
+        "unit": "pcs"
+      }
+    ]
+  }
+}
+```
+
 `GET /dashboard/stats` menerima query opsional `low_stock_threshold` (default `10`, integer `0`–`1000`). Response `data` memuat `total_products`, `total_stock`, `inventory_value`, `out_of_stock`, `low_stock`, `total_categories`, `today_transactions`, `today_sales`, `month_transactions`, dan `month_sales`. Contoh berikut adalah hasil curl lokal.
 
 Contoh response nyata dari `curl -H "Authorization: Bearer <token>" http://localhost:5000/api/v1/dashboard/stats`:
@@ -285,7 +360,7 @@ Laporan menerima salah satu query `type=daily`, `type=weekly`, atau `type=monthl
 | Role      | Endpoint yang dapat diakses                                                                                                                           |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `owner`   | Semua endpoint, termasuk `POST/PUT/DELETE /categories`, `POST/PUT/DELETE /products`, `POST /products/:id/image`, dashboard, dan `GET /reports/sales`. |
-| `cashier` | Auth (`POST /auth/login`, `GET /auth/me`, `POST /auth/logout`), baca kategori/produk, transaksi, dan `GET /dashboard/stats`.                          |
+| `cashier` | Auth (`POST /auth/login`, `GET /auth/me`, `POST /auth/logout`), baca profil warung, kategori/produk, transaksi, dan `GET /dashboard/stats`.                 |
 
 Operasi tulis kategori/produk serta `/dashboard/summary` dan laporan yang dicoba oleh cashier dibalas `403`. Kedua role dapat membaca `/dashboard/stats` serta membaca dan membuat transaksi.
 

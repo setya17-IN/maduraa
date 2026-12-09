@@ -9,7 +9,10 @@ import productRoutes from './routes/productRoutes.js';
 import transactionRoutes from './routes/transactionRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
+import profileRoutes from './routes/profileRoutes.js';
 import errorHandler from './middlewares/errorHandler.js';
+
+const PROFILE_ROUTE_PREFIX = '/api/v1/profile';
 
 const app = express();
 const allowedOrigins = new Set(
@@ -43,6 +46,7 @@ app.use('/api/v1/products', productRoutes);
 app.use('/api/v1/transactions', transactionRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);
 app.use('/api/v1/reports', reportRoutes);
+app.use(PROFILE_ROUTE_PREFIX, profileRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({

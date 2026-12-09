@@ -12,8 +12,15 @@ CREATE TABLE IF NOT EXISTS profiles (
   name VARCHAR,
   email VARCHAR UNIQUE,
   password VARCHAR,
-  role VARCHAR DEFAULT 'cashier'
+  role VARCHAR DEFAULT 'cashier',
+  store_name VARCHAR(100) DEFAULT 'Warung Maduraa',
+  whatsapp_number VARCHAR(20)
 );
+
+-- Additions for existing databases; safe to rerun.
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS store_name VARCHAR(100) DEFAULT 'Warung Maduraa',
+  ADD COLUMN IF NOT EXISTS whatsapp_number VARCHAR(20);
 
 -- Keep the role constraint addition safe to rerun.
 DO $$

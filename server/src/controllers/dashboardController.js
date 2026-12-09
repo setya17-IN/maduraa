@@ -9,7 +9,7 @@ import { successResponse, errorResponse } from '../utils/responseHelper.js';
  * - Jumlah transaksi hari ini
  * - Estimasi keuntungan bulan ini
  * - Produk terlaris (top 5)
- * - Produk stok menipis (stok <= 5)
+ * - Produk stok menipis (stok <= min_stock)
  */
 export const getDashboardSummary = async (_req, res) => {
   try {
@@ -56,11 +56,12 @@ export const getDashboardSummary = async (_req, res) => {
              LIMIT 5`,
     );
 
-    // Produk stok menipis (stok <= 5)
+    // Produk stok menipis berdasarkan batas stok tiap produk.
     const lowStockProducts = await pool.query(
-      `SELECT id, name, stock, unit
+      `SELECT id, name, stock, min_stock, unit
              FROM products
-             WHERE stock <= 5
+             WHERE stock <= COALESCE(min_stock, 5)
+               AND is_active = TRUE
              ORDER BY stock ASC
              LIMIT 10`,
     );
