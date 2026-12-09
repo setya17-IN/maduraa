@@ -232,6 +232,43 @@ export const validateCategory = (req, res, next) => {
   return next();
 };
 
+export const validateStoreProfile = (req, res, next) => {
+  const body = req.body || {};
+  for (const [field, label] of [
+    ['owner_name', 'owner_name'],
+    ['store_name', 'store_name'],
+  ]) {
+    if (typeof body[field] !== 'string' || !body[field].trim() || body[field].trim().length > 100) {
+      return res.status(400).json({
+        status: 'error',
+        message: `${label} wajib berupa teks 1-100 karakter`,
+      });
+    }
+    body[field] = body[field].trim();
+  }
+
+  if (body.whatsapp_number === undefined || body.whatsapp_number === null) {
+    body.whatsapp_number = null;
+  } else if (typeof body.whatsapp_number === 'string') {
+    body.whatsapp_number = body.whatsapp_number.trim() || null;
+    if (
+      body.whatsapp_number !== null &&
+      !/^(08[0-9]{8,13}|628[0-9]{8,12})$/.test(body.whatsapp_number)
+    ) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'whatsapp_number harus berformat 08 atau 628 dengan 10-15 digit',
+      });
+    }
+  } else {
+    return res.status(400).json({
+      status: 'error',
+      message: 'whatsapp_number harus berupa string, null, atau string kosong',
+    });
+  }
+  return next();
+};
+
 export const validateTransaction = (req, res, next) => {
   const { items } = req.body || {};
   if (!Array.isArray(items) || items.length === 0 || items.length > 100) {

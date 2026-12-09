@@ -20,13 +20,14 @@
 #   5  Produk - CRUD (#46)
 #   5B Produk - upload gambar (#47)
 #   5C Produk - hapus produk uji
-#   6  Transaksi & dashboard summary
+#   6  Transaksi, dashboard summary & laporan penjualan
 #   6B Transaksi - buat data untuk bukti dashboard (Pertemuan 12)
 #   6C Dashboard stats (Pertemuan 12)
 #   7  Search, filter & pagination produk (#48)
 #      plus SKU, status, stok minimum, and statistics (#42)
 #   8  Sanitasi input (Pertemuan 12)
 #   9  CORS (Pertemuan 12)
+#   9B Profil warung (#70)
 #   10 Logout & token direvokasi
 #   11 Rate limit login
 #
@@ -38,7 +39,10 @@
 #   palsu.jpg             -> file teks biasa yang diganti nama menjadi .jpg
 # Jangan commit folder test-assets/.
 #
-# PERINGATAN: bagian 5, 5B, 6B menulis data ke database.
+# Bagian 9B (profil warung) membutuhkan migrasi sudah dijalankan:
+#   cd server && npm run db:add-store-profile
+#
+# PERINGATAN: bagian 5, 5B, 6B, 9B menulis data ke database.
 # Jalankan hanya pada database lokal/dev, bukan database bersama/produksi.
 
 ### ==========================================
@@ -472,7 +476,7 @@ DELETE {{baseUrl}}/products/bukan-uuid
 Authorization: Bearer {{ownerToken}}
 
 ### ==========================================
-### 6. TRANSAKSI & DASHBOARD SUMMARY
+### 6. TRANSAKSI, DASHBOARD SUMMARY & LAPORAN PENJUALAN
 ### ==========================================
 
 ### Transaksi (owner) -> 200, semua transaksi
@@ -490,6 +494,10 @@ Authorization: Bearer {{ownerToken}}
 ### Dashboard summary (cashier) -> 403 karena khusus owner
 GET {{baseUrl}}/dashboard/summary
 Authorization: Bearer {{cashierToken}}
+
+### Laporan penjualan (owner) -> 200
+GET {{baseUrl}}/reports/sales
+Authorization: Bearer {{ownerToken}}
 
 ### ==========================================
 ### 6B. TRANSAKSI - BUAT DATA UNTUK BUKTI DASHBOARD (Pertemuan 12)
@@ -793,6 +801,361 @@ Access-Control-Request-Method: GET
 Access-Control-Request-Headers: authorization
 
 ### ==========================================
+### 9B. PROFIL WARUNG (#70)
+### ==========================================
+# Prasyarat: jalankan dulu `npm run db:add-store-profile` di DB lokal/dev.
+# PERINGATAN: PUT mengubah data profil owner. Request terakhir di bagian ini
+# mengembalikan data ke nilai awal. Jalankan sebelum bagian 10 (logout).
+# Format error 400 yang diharapkan: { "status": "error", "message": "..." }
+# dan pesan harus menyebut field yang salah.
+
+### --- GET ---
+
+### GET profil (owner) -> 200, ada id, owner_name, email, role, store_name, whatsapp_number
+# Awal: whatsapp_number null, store_name "Warung Maduraa" (jika belum pernah diubah)
+GET {{baseUrl}}/profile
+Authorization: Bearer {{ownerToken}}
+
+### GET profil (cashier) -> 200, role = cashier, store_name & whatsapp_number = milik owner
+GET {{baseUrl}}/profile
+Authorization: Bearer {{cashierToken}}
+
+### GET profil tanpa token -> 401
+GET {{baseUrl}}/profile
+
+### GET profil token invalid -> 401
+GET {{baseUrl}}/profile
+Authorization: Bearer token.ngawur.123
+
+### --- PUT sukses ---
+
+### PUT profil valid, format 08 (owner) -> 200, data = hasil database
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": "081234567890"
+}
+
+### GET ulang (owner) -> 200, data sama dengan hasil PUT
+GET {{baseUrl}}/profile
+Authorization: Bearer {{ownerToken}}
+
+### GET ulang (cashier) -> 200, store_name & whatsapp_number ikut berubah
+GET {{baseUrl}}/profile
+Authorization: Bearer {{cashierToken}}
+
+### PUT format 628 -> 200
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": "6281234567890"
+}
+
+### PUT spasi di awal/akhir di-trim -> 200, nilai tersimpan tanpa spasi
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "   Pak Budi   ",
+  "store_name": "   Warung Madura Budi   ",
+  "whatsapp_number": "081234567890"
+}
+
+### PUT whatsapp_number null -> 200, whatsapp_number null
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": null
+}
+
+### PUT whatsapp_number string kosong -> 200, dinormalisasi jadi null
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": ""
+}
+
+### PUT tanpa field whatsapp_number -> 200 (opsional)
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": "Warung Madura Budi"
+}
+
+### PUT owner_name tepat 100 karakter -> 200 (batas maksimal masih diterima)
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": "081234567890"
+}
+
+### --- PUT validasi owner_name ---
+
+### owner_name kosong -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "",
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": "081234567890"
+}
+
+### owner_name hanya spasi -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "     ",
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": "081234567890"
+}
+
+### owner_name tidak dikirim -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": "081234567890"
+}
+
+### owner_name bukan string -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": 12345,
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": "081234567890"
+}
+
+### owner_name lebih dari 100 karakter (101) -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": "081234567890"
+}
+
+### --- PUT validasi store_name ---
+
+### store_name kosong -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": "",
+  "whatsapp_number": "081234567890"
+}
+
+### store_name hanya spasi -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": "     ",
+  "whatsapp_number": "081234567890"
+}
+
+### store_name tidak dikirim -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "whatsapp_number": "081234567890"
+}
+
+### store_name bukan string -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": 12345,
+  "whatsapp_number": "081234567890"
+}
+
+### store_name lebih dari 100 karakter (101) -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "whatsapp_number": "081234567890"
+}
+
+### --- PUT validasi whatsapp_number ---
+
+### Terlalu pendek (12345) -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": "12345"
+}
+
+### Huruf -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": "08abc4567890"
+}
+
+### Awalan salah (07...) -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": "071234567890"
+}
+
+### Pakai tanda plus (+62...) -> 400 (aturan hanya 08 / 628)
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": "+6281234567890"
+}
+
+### Mengandung spasi/strip -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": "0812-3456-7890"
+}
+
+### Terlalu panjang (16 digit) -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": "0812345678901234"
+}
+
+### whatsapp_number berupa angka (bukan string) -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "Pak Budi",
+  "store_name": "Warung Madura Budi",
+  "whatsapp_number": 81234567890
+}
+
+### --- PUT akses & body ---
+
+### PUT body kosong -> 400
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{}
+
+### PUT (cashier) -> 403
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{cashierToken}}
+
+{
+  "owner_name": "Cashier Iseng",
+  "store_name": "Warung Diretas",
+  "whatsapp_number": "081234567890"
+}
+
+### PUT tanpa token -> 401
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+
+{
+  "owner_name": "Tanpa Token",
+  "store_name": "Warung Tanpa Token",
+  "whatsapp_number": "081234567890"
+}
+
+### Pastikan data tidak berubah setelah percobaan gagal -> 200
+# owner_name/store_name harus masih nilai valid terakhir, bukan "Cashier Iseng"
+GET {{baseUrl}}/profile
+Authorization: Bearer {{ownerToken}}
+
+### Cek /auth/me -> 200 (owner_name ikut mengubah kolom name)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{ownerToken}}
+
+### --- Kembalikan data awal (jalankan paling akhir di bagian ini) ---
+# Ganti NAMA_OWNER_ASLI dengan nama owner aslimu sebelum dijalankan.
+PUT {{baseUrl}}/profile
+Content-Type: application/json
+Authorization: Bearer {{ownerToken}}
+
+{
+  "owner_name": "NAMA_OWNER_ASLI",
+  "store_name": "Warung Maduraa",
+  "whatsapp_number": null
+}
+
+### ==========================================
 ### 10. LOGOUT & TOKEN DIREVOKASI (jalankan setelah bagian lain)
 ### ==========================================
 
@@ -818,7 +1181,3 @@ Content-Type: application/json
   "email": "{{ownerEmail}}",
   "password": "PasswordSalah123"
 }
-
-### Laporan penjualan (owner) -> 200
-GET {{baseUrl}}/reports/sales
-Authorization: Bearer {{ownerToken}}
