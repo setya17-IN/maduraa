@@ -9,6 +9,7 @@ import {
   validateProduct,
   validateProductQuery,
   validateReportQuery,
+  validateStoreProfile,
   validateTransaction,
 } from '../src/middlewares/validateRequest.js';
 
@@ -119,6 +120,42 @@ describe('request validation', () => {
     const body = { name: '  Drink  ' };
     assert.equal(run(validateCategory, { body }).passed, true);
     assert.equal(body.name, 'Drink');
+  });
+
+  it('trims store profile fields and normalizes an empty WhatsApp number', () => {
+    const body = {
+      owner_name: '  Pemilik Warung  ',
+      store_name: '  Warung Baru  ',
+      whatsapp_number: '  081234567890  ',
+    };
+    assert.equal(run(validateStoreProfile, { body }).passed, true);
+    assert.deepEqual(body, {
+      owner_name: 'Pemilik Warung',
+      store_name: 'Warung Baru',
+      whatsapp_number: '081234567890',
+    });
+
+    const emptyNumber = {
+      owner_name: 'Pemilik',
+      store_name: 'Warung',
+      whatsapp_number: '',
+    };
+    assert.equal(run(validateStoreProfile, { body: emptyNumber }).passed, true);
+    assert.equal(emptyNumber.whatsapp_number, null);
+  });
+
+  it('returns a field-specific error for invalid store profile values', () => {
+    for (const [body, field] of [
+      [{ owner_name: ' ', store_name: 'Warung' }, 'owner_name'],
+      [{ owner_name: 'Pemilik', store_name: ' '.repeat(2) }, 'store_name'],
+      [{ owner_name: 'x'.repeat(101), store_name: 'Warung' }, 'owner_name'],
+      [{ owner_name: 'Pemilik', store_name: 'Warung', whatsapp_number: '08123' }, 'whatsapp_number'],
+    ]) {
+      const result = run(validateStoreProfile, { body });
+      assert.equal(result.statusCode, 400);
+      assert.equal(result.body.status, 'error');
+      assert.match(result.body.message, new RegExp(field));
+    }
   });
 
   it('rejects transaction quantities outside PostgreSQL INTEGER range', () => {
