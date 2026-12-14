@@ -146,7 +146,7 @@ describe('T4-B02 dan T4-B03 kredensial salah (negative case)', () => {
     const response = await login(OWNER.email, 'password-yang-salah');
     const body = await response.json();
 
-    assert.equal(response.status, 200);
+    assert.equal(response.status, 401);
     assert.equal(body.status, 'error');
     assert.equal(body.token, undefined);
   });
