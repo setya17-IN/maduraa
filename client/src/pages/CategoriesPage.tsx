@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+﻿import { useState, type FormEvent } from 'react'
 import {
   Archive,
   CirclePlus,
@@ -8,7 +8,6 @@ import {
   Search,
   Shapes,
   ShieldCheck,
-  Trash2,
   X,
 } from 'lucide-react'
 import { formatRupiah, type Product } from '../data/products'
@@ -19,8 +18,11 @@ type CategoriesPageProps = {
   categories: string[]
   products: Product[]
   sales: SaleTransaction[]
+  inactiveCategories: string[]
   onCategoriesChange: (categories: string[]) => void
   onProductsChange: (products: Product[]) => void
+  onToggleCategory: (category: string) => void
+  onRenameCategory: (previousName: string, nextName: string) => void
 }
 
 const iconPalette = [
@@ -31,16 +33,15 @@ const iconPalette = [
   { className: 'purple', Icon: ShieldCheck },
 ]
 
-function normalizedName(value: string) {
-  return value.toLowerCase().replace(/[^a-z0-9]/g, '')
-}
-
 function CategoriesPage({
   categories,
   products,
   sales,
+  inactiveCategories,
   onCategoriesChange,
   onProductsChange,
+  onToggleCategory,
+  onRenameCategory,
 }: CategoriesPageProps) {
   const [search, setSearch] = useState('')
   const [editingCategory, setEditingCategory] = useState<string | null>(null)
@@ -49,20 +50,17 @@ function CategoriesPage({
 
   const categorySales = new Map<string, number>()
   for (const sale of sales) {
-    for (const item of sale.items) {
-      const itemName = normalizedName(item.replace(/\s*\(\d+x\)\s*$/i, ''))
-      const matchingProduct = products.find((product) => {
-        const productName = normalizedName(product.name)
-        return itemName.includes(productName) || productName.includes(itemName)
-      })
-      if (matchingProduct) {
-        const quantity = Number(item.match(/\((\d+)x\)\s*$/i)?.[1] ?? 1)
-        categorySales.set(
-          matchingProduct.category,
-          (categorySales.get(matchingProduct.category) ?? 0) +
-            matchingProduct.price * quantity,
-        )
-      }
+    for (const line of sale.productLines) {
+      const matchingProduct = products.find(
+        (product) => product.id === line.productId,
+      )
+      const category = line.productCategory ?? matchingProduct?.category
+      const unitPrice = line.unitPrice ?? matchingProduct?.price
+      if (!category || unitPrice === undefined) continue
+      categorySales.set(
+        category,
+        (categorySales.get(category) ?? 0) + unitPrice * line.quantity,
+      )
     }
   }
 
@@ -78,6 +76,9 @@ function CategoriesPage({
   )
   const categorizedProductCount = products.filter((product) =>
     categories.includes(product.category),
+  ).length
+  const activeCategoryCount = categories.filter(
+    (category) => !inactiveCategories.includes(category),
   ).length
 
   function openAddDialog() {
@@ -117,6 +118,7 @@ function CategoriesPage({
       onCategoriesChange(
         categories.map((item) => item === editingCategory ? normalized : item),
       )
+      onRenameCategory(editingCategory, normalized)
       onProductsChange(
         products.map((product) =>
           product.category === editingCategory
@@ -126,22 +128,6 @@ function CategoriesPage({
       )
     }
     setModalOpen(false)
-  }
-
-  function deleteCategory(category: string) {
-    const productCount = products.filter(
-      (product) => product.category === category,
-    ).length
-    if (productCount > 0) {
-      window.alert(
-        `Kategori ini masih digunakan oleh ${productCount} produk. Pindahkan produk tersebut sebelum menghapus kategori.`,
-      )
-      return
-    }
-    if (!window.confirm(`Hapus kategori "${category}" dari prototipe?`)) {
-      return
-    }
-    onCategoriesChange(categories.filter((item) => item !== category))
   }
 
   return (
@@ -161,7 +147,7 @@ function CategoriesPage({
         <article>
           <span>Total Kategori</span>
           <strong>{categories.length}</strong>
-          <small><ShieldCheck size={10} /> Semua aktif di etalase</small>
+          <small><ShieldCheck size={10} /> {activeCategoryCount} kategori aktif</small>
           <Folder className="category-stat-icon green" size={22} />
         </article>
         <article>
@@ -174,7 +160,7 @@ function CategoriesPage({
           <span>Kategori Terlaris Bulan Ini</span>
           <strong className="category-best-seller">{categoryWithMostSales}</strong>
           <small className="category-sales-note">
-            {formatRupiah(categorySales.get(categoryWithMostSales) ?? 0)} omzet demo
+            {formatRupiah(categorySales.get(categoryWithMostSales) ?? 0)} dari transaksi tersimpan
           </small>
           <Shapes className="category-stat-icon orange" size={22} />
         </article>
@@ -227,11 +213,21 @@ function CategoriesPage({
                     <td className="category-sales-value">
                       {formatRupiah(categorySales.get(category) ?? 0)}
                     </td>
-                    <td><span className="category-active-badge">Aktif</span></td>
+                    <td>
+                      <span className={`category-active-badge ${inactiveCategories.includes(category) ? 'inactive' : ''}`}>
+                        {inactiveCategories.includes(category) ? 'Tidak Aktif' : 'Aktif'}
+                      </span>
+                    </td>
                     <td>
                       <div className="category-actions">
                         <button aria-label={`Edit kategori ${category}`} title="Edit" onClick={() => openEditDialog(category)}><Pencil size={13} /></button>
-                        <button aria-label={`Hapus kategori ${category}`} title="Hapus" onClick={() => deleteCategory(category)}><Trash2 size={13} /></button>
+                        <button
+                          className={`category-status-toggle ${inactiveCategories.includes(category) ? 'activate' : 'deactivate'}`}
+                          type="button"
+                          onClick={() => onToggleCategory(category)}
+                        >
+                          {inactiveCategories.includes(category) ? 'Aktifkan' : 'Nonaktifkan'}
+                        </button>
                       </div>
                     </td>
                   </tr>
