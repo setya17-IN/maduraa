@@ -1,4 +1,4 @@
-﻿-- Reference schema matching the Supabase tables shown in the project schema.
+-- Reference schema matching the Supabase tables used by the project.
 -- This file describes the expected structure; it does not modify the live project.
 -- Review existing columns, constraints, grants, and RLS policies before applying SQL.
 
@@ -47,6 +47,16 @@ CREATE INDEX IF NOT EXISTS idx_revoked_tokens_expires_at ON public.revoked_token
 ALTER TABLE public.revoked_tokens ENABLE ROW LEVEL SECURITY;
 REVOKE ALL PRIVILEGES ON TABLE public.revoked_tokens FROM PUBLIC, anon, authenticated;
 
+-- Retained for compatibility with the earlier backend schema.
+CREATE TABLE IF NOT EXISTS users (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(150) NOT NULL UNIQUE,
+  password TEXT NOT NULL,
+  role VARCHAR(20) NOT NULL DEFAULT 'user',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 CREATE TABLE IF NOT EXISTS categories (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
@@ -159,3 +169,4 @@ CREATE INDEX IF NOT EXISTS idx_transactions_created ON transactions(created_at);
 CREATE INDEX IF NOT EXISTS idx_transactions_user ON transactions(user_id);
 CREATE INDEX IF NOT EXISTS idx_transaction_items_transaction ON transaction_items(transaction_id);
 CREATE INDEX IF NOT EXISTS idx_transaction_items_product ON transaction_items(product_id);
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
