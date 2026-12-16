@@ -6,6 +6,8 @@ export type AuthIdentity = {
   id: string
   email: string
   name: string
+  /** Optional role/login identifier used by preview and test identities. */
+  identifier?: string
 }
 
 export type RegistrationResult = {
