@@ -202,9 +202,10 @@ export const validateProduct = (req, res, next) => {
   }
   if (
     body.stock !== undefined &&
-    (!Number.isInteger(Number(body.stock)) ||
-      Number(body.stock) < 0 ||
-      Number(body.stock) > 2147483647)
+    (typeof body.stock !== 'number' ||
+      !Number.isInteger(body.stock) ||
+      body.stock < 0 ||
+      body.stock > 2147483647)
   ) {
     return res
       .status(400)

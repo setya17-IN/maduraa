@@ -68,6 +68,13 @@ describe('request validation', () => {
   it('rejects invalid product values and transaction items', () => {
     assert.equal(run(validateProduct, { body: { selling_price: -1 } }).statusCode, 400);
     assert.equal(run(validateProduct, { body: { stock: 2 } }).passed, true);
+    for (const stock of ['2', '', null]) {
+      assert.deepEqual(run(validateProduct, { body: { stock } }), {
+        statusCode: 400,
+        body: { status: 'error', message: 'stock harus berupa bilangan bulat non-negatif' },
+        passed: false,
+      });
+    }
     assert.equal(
       run(validateTransaction, { body: { items: [{ product_id: '1', quantity: 1 }] } }).statusCode,
       400,
