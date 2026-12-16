@@ -6,9 +6,9 @@ import {
   EyeOff,
   ArrowRightToLine,
   CircleAlert,
-  CheckCircle,
 } from 'lucide-react'
 import { usePreview } from '../contexts/usePreview'
+import { useAuth } from '../contexts/useAuth'
 import type { PreviewRole } from '../contexts/previewTypes'
 import './LoginPage.css'
 
@@ -16,12 +16,14 @@ function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const preview = usePreview()
+  const { signIn } = useAuth()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [usernameError, setUsernameError] = useState('')
   const [passwordError, setPasswordError] = useState('')
-  const [submitMessage, setSubmitMessage] = useState('')
+  const [authError, setAuthError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const previewEnabled = import.meta.env.DEV
 
   useEffect(() => {
@@ -44,11 +46,16 @@ function LoginPage() {
     event.preventDefault()
     setUsernameError('')
     setPasswordError('')
-    setSubmitMessage('')
+    setAuthError('')
     let hasValidationError = false
 
     if (!username.trim()) {
       setUsernameError('Username wajib diisi.')
+      hasValidationError = true
+    }
+
+    if (/\s/.test(username.trim())) {
+      setUsernameError('Username tidak boleh mengandung spasi.')
       hasValidationError = true
     }
 
@@ -59,9 +66,19 @@ function LoginPage() {
 
     if (hasValidationError) return
 
-    setSubmitMessage(
-      'Username dan kata sandi lolos validasi. Autentikasi akan dihubungkan pada tahap integrasi backend.',
-    )
+    setIsSubmitting(true)
+    void signIn(username.trim(), password)
+      .then(() => {
+        navigate('/dashboard', { replace: true })
+      })
+      .catch((error: unknown) => {
+        setAuthError(
+          error instanceof Error
+            ? error.message
+            : 'Username atau kata sandi salah.',
+        )
+      })
+      .finally(() => setIsSubmitting(false))
   }
 
   return (
@@ -72,10 +89,10 @@ function LoginPage() {
           <p>Catat transaksi dan pantau omzet warung dengan mudah</p>
         </header>
 
-        {submitMessage && (
-          <div className="login-alert login-success" role="status">
-            <CheckCircle size={16} aria-hidden="true" />
-            <span>{submitMessage}</span>
+        {authError && (
+          <div className="login-alert" role="alert">
+            <CircleAlert size={16} aria-hidden="true" />
+            <span>{authError}</span>
           </div>
         )}
 
@@ -93,7 +110,7 @@ function LoginPage() {
                 onChange={(event) => {
                   setUsername(event.target.value)
                   setUsernameError('')
-                  setSubmitMessage('')
+                  setAuthError('')
                 }}
                 autoComplete="username"
                 aria-invalid={Boolean(usernameError)}
@@ -123,7 +140,7 @@ function LoginPage() {
                 onChange={(event) => {
                   setPassword(event.target.value)
                   setPasswordError('')
-                  setSubmitMessage('')
+                  setAuthError('')
                 }}
                 autoComplete="current-password"
                 aria-invalid={Boolean(passwordError)}
@@ -154,8 +171,10 @@ function LoginPage() {
           <button
             className="login-submit"
             type="submit"
+            disabled={isSubmitting}
+            aria-busy={isSubmitting}
           >
-            <span>Masuk ke Warung</span>
+            <span>{isSubmitting ? 'Sedang masuk...' : 'Masuk ke Warung'}</span>
             <ArrowRightToLine size={17} />
           </button>
         </form>

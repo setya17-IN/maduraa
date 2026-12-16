@@ -7,16 +7,16 @@ type PreviewContextValue = {
   endPreview: () => void
 }
 
-export const PreviewContext = createContext<PreviewContextValue | undefined>(
-  undefined,
+const defaultPreviewContext: PreviewContextValue = {
+  role: null,
+  startPreview: () => undefined,
+  endPreview: () => undefined,
+}
+
+export const PreviewContext = createContext<PreviewContextValue>(
+  defaultPreviewContext,
 )
 
-export function usePreview(): PreviewContextValue
-export function usePreview(optional: true): PreviewContextValue | undefined
-export function usePreview(optional = false): PreviewContextValue | undefined {
-  const context = useContext(PreviewContext)
-  if (!context && !optional) {
-    throw new Error('usePreview harus digunakan di dalam PreviewProvider.')
-  }
-  return context
+export function usePreview(): PreviewContextValue {
+  return useContext(PreviewContext)
 }

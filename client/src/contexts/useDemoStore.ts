@@ -1,11 +1,9 @@
 import { useContext } from 'react'
-import { DemoContext, type DemoStoreValue } from './demoContextValue'
+import { DemoContext } from './demoContextValue'
 
-export function useDemoStore(): DemoStoreValue
-export function useDemoStore(optional: true): DemoStoreValue | undefined
-export function useDemoStore(optional = false): DemoStoreValue | undefined {
+export function useDemoStore() {
   const context = useContext(DemoContext)
-  if (!context && !optional) {
+  if (!context) {
     throw new Error('useDemoStore harus digunakan di dalam DemoProvider.')
   }
   return context
