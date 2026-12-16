@@ -26,7 +26,7 @@ Tambahkan nama variabel berikut di pengaturan Environment Render. Isi nilainya d
 - `OWNER_EMAIL` dan `OWNER_PASSWORD` (untuk seeding akun owner)
 - `CASHIER_EMAIL` dan `CASHIER_PASSWORD` (untuk seeding akun cashier)
 
-`CLIENT_URL` harus berisi origin frontend secara persis, misalnya `https://nama.vercel.app`, tanpa garis miring di akhir dan tanpa wildcard. Jika ada beberapa origin, pisahkan dengan koma.
+`CLIENT_URL` wajib diisi sebelum deploy production dengan origin frontend berformat HTTPS, tanpa wildcard atau localhost, dan tanpa garis miring di akhir. Jika ada beberapa origin, pisahkan dengan koma.
 
 Untuk `DATABASE_URL`, gunakan connection string pooler Supabase yang sesuai untuk koneksi dari Render.
 

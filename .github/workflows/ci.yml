@@ -1,12 +1,13 @@
 name: CI
 
-# Quality Gate Tugas 4: dijalankan pada setiap Pull Request menuju main.
+# Quality Gate: dijalankan pada setiap Pull Request menuju main atau backend.
 # Tidak memakai filter path agar status check selalu muncul dan dapat dijadikan
 # "Require status checks to pass before merging" tanpa PR yang macet menunggu check.
 on:
   pull_request:
     branches:
       - main
+      - backend
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 

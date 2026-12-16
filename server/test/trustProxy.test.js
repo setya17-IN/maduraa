@@ -20,6 +20,7 @@ const readTrustProxy = (nodeEnv) => {
         NODE_ENV: nodeEnv,
         DATABASE_URL: 'postgresql://test:test@127.0.0.1:5432/test',
         DATABASE_SSL: 'true',
+        CLIENT_URL: 'https://app.maduraa.example',
         DOTENV_CONFIG_PATH: join(tmpdir(), 'missing-trust-proxy-test-env'),
         JWT_SECRET: String.fromCharCode(120).repeat(32),
       },
