@@ -170,3 +170,17 @@ CREATE INDEX IF NOT EXISTS idx_transactions_user ON transactions(user_id);
 CREATE INDEX IF NOT EXISTS idx_transaction_items_transaction ON transaction_items(transaction_id);
 CREATE INDEX IF NOT EXISTS idx_transaction_items_product ON transaction_items(product_id);
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+
+-- Query performance indexes: authController reads public.profiles by LOWER(email).
+CREATE INDEX IF NOT EXISTS idx_profiles_email_lower
+  ON public.profiles (lower(email));
+
+CREATE INDEX IF NOT EXISTS idx_categories_name_lower
+  ON public.categories (lower(name));
+
+CREATE INDEX IF NOT EXISTS idx_products_created_at_id_desc
+  ON public.products (created_at DESC, id DESC);
+
+-- Optional: add a pg_trgm GIN index for ILIKE search only after pg_trgm is enabled.
+-- CREATE INDEX IF NOT EXISTS idx_products_name_trgm
+--   ON public.products USING gin (name gin_trgm_ops);
