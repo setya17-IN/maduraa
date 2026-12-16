@@ -95,6 +95,8 @@ describe('dashboard stats endpoint', () => {
 
     assert.match(calls[0].query, /DATE_TRUNC\('day', NOW\(\) AT TIME ZONE 'Asia\/Jakarta'\)/);
     assert.match(calls[0].query, /DATE_TRUNC\('month', NOW\(\) AT TIME ZONE 'Asia\/Jakarta'\)/);
+    assert.match(calls[0].query, /AS today_end/);
+    assert.match(calls[0].query, /AS month_end/);
     assert.doesNotMatch(calls[0].query, /CURRENT_DATE/);
   });
 

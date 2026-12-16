@@ -82,6 +82,19 @@ describe('dashboard summary endpoint', () => {
     assert.match(lowStockQuery, /is_active = TRUE/);
   });
 
+  it('uses sargable WIB timestamp ranges for summary date filters', async () => {
+    await fetch(baseUrl, { headers: { Authorization: `Bearer ${tokenFor('owner')}` } });
+
+    const dateQueries = calls.filter((query) => /created_at\s*>=/.test(query));
+    assert.equal(dateQueries.length, 5);
+    for (const query of dateQueries) {
+      assert.match(query, /created_at >=/);
+      assert.match(query, /created_at </);
+      assert.match(query, /AT TIME ZONE 'Asia\/Jakarta'/);
+      assert.doesNotMatch(query, /created_at::date|DATE_TRUNC\([^)]*created_at/);
+    }
+  });
+
   it('keeps summary access restricted to owners', async () => {
     const response = await fetch(baseUrl, {
       headers: { Authorization: `Bearer ${tokenFor('cashier')}` },
