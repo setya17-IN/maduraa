@@ -65,12 +65,27 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error('PORT harus berupa bilangan bulat antara 1 dan 65535');
 }
 
+const readPositiveInteger = (key, fallback) => {
+  const value = process.env[key];
+  if (value === undefined || value === '') return fallback;
+  const parsedValue = Number(value);
+  if (!Number.isSafeInteger(parsedValue) || parsedValue < 1) {
+    throw new Error(`${key} harus berupa bilangan bulat positif`);
+  }
+  return parsedValue;
+};
+
 export const env = Object.freeze({
   port,
   jwtSecret: process.env.JWT_SECRET,
   databaseUrl: process.env.DATABASE_URL,
   databaseCa: process.env.DATABASE_CA,
   databaseSsl: process.env.DATABASE_SSL !== 'false',
+  databasePoolMax: readPositiveInteger('DB_POOL_MAX', 10),
+  databaseIdleTimeoutMillis: readPositiveInteger('DB_IDLE_TIMEOUT_MILLIS', 30000),
+  databaseConnectionTimeoutMillis: readPositiveInteger('DB_CONNECTION_TIMEOUT_MILLIS', 5000),
+  databaseStatementTimeout: readPositiveInteger('DB_STATEMENT_TIMEOUT', 15000),
+  databaseQueryTimeout: readPositiveInteger('DB_QUERY_TIMEOUT', 20000),
   clientUrl: clientOrigins.join(','),
   nodeEnv,
   supabaseUrl: process.env.SUPABASE_URL,

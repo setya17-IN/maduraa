@@ -22,6 +22,11 @@ const ssl = resolveDatabaseSsl(env);
 const pool = new Pool({
   connectionString: env.databaseUrl,
   ssl,
+  max: env.databasePoolMax,
+  idleTimeoutMillis: env.databaseIdleTimeoutMillis,
+  connectionTimeoutMillis: env.databaseConnectionTimeoutMillis,
+  statement_timeout: env.databaseStatementTimeout,
+  query_timeout: env.databaseQueryTimeout,
 });
 
 pool.on('error', (error) => {
