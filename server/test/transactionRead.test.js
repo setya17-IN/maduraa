@@ -23,6 +23,7 @@ const transaction = {
 
 let server;
 let baseUrl;
+let queries;
 
 before(async () => {
   server = app.listen(0, '127.0.0.1');
@@ -34,13 +35,18 @@ before(async () => {
 });
 
 beforeEach((t) => {
-  t.mock.method(pool, 'query', async (query) => {
+  queries = [];
+  t.mock.method(pool, 'query', async (query, params = []) => {
     if (query.includes('FROM revoked_tokens')) return { rowCount: 0, rows: [] };
+    queries.push({ query, params });
     if (query.startsWith('SELECT COUNT(*) AS total FROM transactions')) {
       return { rows: [{ total: '2' }] };
     }
     if (query.startsWith('SELECT * FROM transactions ORDER BY')) {
       return { rows: [transaction] };
+    }
+    if (query.includes('FROM transaction_items ti')) {
+      return { rows: [{ transaction_id: transactionId, id: 'item-1', product_name: 'Produk lain' }] };
     }
     if (query === 'SELECT * FROM transactions WHERE id = $1') {
       return { rows: [transaction] };
@@ -71,6 +77,13 @@ describe('transaction reads', () => {
     assert.equal(response.status, 200);
     assert.equal(body.data.transactions[0].user_id, otherUserId);
     assert.deepEqual(body.data.pagination, { page: 2, limit: 1, total: 2, totalPages: 2 });
+    assert.equal(queries.filter(({ query }) => query.includes('FROM transaction_items ti')).length, 1);
+    const itemsQuery = queries.find(({ query }) => query.includes('FROM transaction_items ti'));
+    assert.match(itemsQuery.query, /transaction_id = ANY\(\$1::uuid\[\]\)/);
+    assert.deepEqual(itemsQuery.params, [[transactionId]]);
+    assert.deepEqual(body.data.transactions[0].items, [
+      { transaction_id: transactionId, id: 'item-1', product_name: 'Produk lain' },
+    ]);
   });
 
   it('allows a cashier to read a transaction created by another user', async () => {

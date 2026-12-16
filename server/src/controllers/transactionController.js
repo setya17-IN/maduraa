@@ -130,19 +130,25 @@ export const getTransactions = async (req, res) => {
       [limit, offset],
     );
 
-    // Fetch items untuk setiap transaksi
-    const transactionsWithItems = await Promise.all(
-      transactions.rows.map(async (trx) => {
-        const items = await pool.query(
-          `SELECT ti.*, p.name AS product_name
-                     FROM transaction_items ti
-                     JOIN products p ON ti.product_id = p.id
-                     WHERE ti.transaction_id = $1`,
-          [trx.id],
-        );
-        return { ...trx, items: items.rows };
-      }),
+    // Ambil seluruh item transaksi dalam satu query batch untuk menghindari N+1.
+    const transactionIds = transactions.rows.map((trx) => trx.id);
+    const itemsResult = await pool.query(
+      `SELECT ti.*, p.name AS product_name
+       FROM transaction_items ti
+       JOIN products p ON ti.product_id = p.id
+       WHERE ti.transaction_id = ANY($1::uuid[])`,
+      [transactionIds],
     );
+    const itemsByTransactionId = new Map();
+    for (const item of itemsResult.rows) {
+      const transactionItems = itemsByTransactionId.get(item.transaction_id) || [];
+      transactionItems.push(item);
+      itemsByTransactionId.set(item.transaction_id, transactionItems);
+    }
+    const transactionsWithItems = transactions.rows.map((trx) => ({
+      ...trx,
+      items: itemsByTransactionId.get(trx.id) || [],
+    }));
 
     return successResponse(res, 'Daftar transaksi berhasil diambil', {
       transactions: transactionsWithItems,
