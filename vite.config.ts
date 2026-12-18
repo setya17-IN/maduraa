@@ -9,6 +9,6 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
-    clearMocks: true,
+    include: ['./src/**/*.{test,spec}.{ts,tsx}'],
   },
 })
