@@ -1,34 +1,11 @@
--- Skema referensi dicocokkan dengan schema_produksi.sql (dump schema public).
--- Berlaku sebagai instalasi pada database PostgreSQL kosong, PostgreSQL 13+.
+-- Baseline aman untuk PostgreSQL 13+, bukan salinan penuh schema produksi.
+-- Policy, function, dan trigger produksi sengaja tidak disertakan.
+-- Keenam tabel tetap mengaktifkan Row Level Security; policy perlu ditinjau dan
+-- disediakan terpisah sesuai kebutuhan deployment.
 -- Tidak membuat schema public karena database standar sudah memilikinya.
 -- gen_random_uuid() tersedia built-in pada PostgreSQL 13+; extension tambahan tidak diperlukan.
---
--- Temuan dari sistem produksi: trigger on_auth_user_created pada auth.users memanggil
--- public.handle_new_user(); waktu BEFORE/AFTER belum diperiksa. Trigger tidak dibuat
--- di sini karena schema auth dikelola Supabase dan tidak ada di PostgreSQL kosong.
--- Waktu trigger: PERLU DIKONFIRMASI.
--- public.handle_new_user() mencoba mengisi profiles.full_name, sedangkan tabel profiles
--- di bawah memiliki kolom name dan tidak memiliki full_name. Pemanggilan fungsi akan
--- gagal kecuali fungsi/kolom diselaraskan.
--- Backend Maduraa memakai JWT sendiri; komentar trigger ini mendokumentasikan dependensi
--- teramati pada project Supabase dan bukan dependensi auth backend.
 
 SET search_path = public;
-
-CREATE OR REPLACE FUNCTION public.handle_new_user()
-RETURNS trigger
-LANGUAGE plpgsql
-SECURITY DEFINER
-AS $$
-BEGIN
-  INSERT INTO public.profiles (id, full_name)
-  VALUES (
-    NEW.id,
-    COALESCE(NEW.raw_user_meta_data->>'full_name', NEW.email)
-  );
-  RETURN NEW;
-END;
-$$;
 
 CREATE TABLE public.categories (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -131,23 +108,6 @@ CREATE INDEX idx_transactions_created
   ON public.transactions USING btree (created_at);
 CREATE INDEX idx_transactions_user
   ON public.transactions USING btree (user_id);
-
-CREATE POLICY "Allow all access for categories"
-  ON public.categories USING (true) WITH CHECK (true);
-CREATE POLICY "Allow public read and write categories"
-  ON public.categories USING (true) WITH CHECK (true);
-CREATE POLICY "Allow all access for products"
-  ON public.products USING (true) WITH CHECK (true);
-CREATE POLICY "Allow public read and write products"
-  ON public.products USING (true) WITH CHECK (true);
-CREATE POLICY "Allow all access for transaction_items"
-  ON public.transaction_items USING (true) WITH CHECK (true);
-CREATE POLICY "Allow public read and write transaction_items"
-  ON public.transaction_items USING (true) WITH CHECK (true);
-CREATE POLICY "Allow all access for transactions"
-  ON public.transactions USING (true) WITH CHECK (true);
-CREATE POLICY "Allow public read and write transactions"
-  ON public.transactions USING (true) WITH CHECK (true);
 
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
