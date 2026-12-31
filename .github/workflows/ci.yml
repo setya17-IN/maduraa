@@ -1,17 +1,19 @@
 name: CI
 
-# Quality Gate: dijalankan pada setiap Pull Request menuju main atau backend.
-# Tidak memakai filter path agar status check selalu muncul dan dapat dijadikan
-# "Require status checks to pass before merging" tanpa PR yang macet menunggu check.
 on:
   pull_request:
     branches:
       - main
       - backend
+      - frontend
     types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches:
+      - main
+      - backend
+      - frontend
   workflow_dispatch:
 
-# Pull Request yang diperbarui membatalkan run lama yang masih berjalan.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -50,7 +52,7 @@ jobs:
         run: npm test
 
   client:
-    name: Client - Lint & Build
+    name: Client - Lint, Test & Build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -69,6 +71,9 @@ jobs:
 
       - name: Run linter (ESLint)
         run: npm run lint
+
+      - name: Run frontend tests
+        run: npm test
 
       - name: Build application (tsc + Vite)
         run: npm run build
@@ -91,7 +96,7 @@ jobs:
             echo "| Job | Hasil |"
             echo "|---|---|"
             echo "| Server - Lint & Test | $SERVER_RESULT |"
-            echo "| Client - Lint & Build | $CLIENT_RESULT |"
+            echo "| Client - Lint, Test & Build | $CLIENT_RESULT |"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$SERVER_RESULT" != "success" ] || [ "$CLIENT_RESULT" != "success" ]; then
             echo "::error::CI gagal: merge diblokir oleh Quality Gate."

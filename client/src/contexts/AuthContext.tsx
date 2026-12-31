@@ -4,7 +4,6 @@ import {
   type ReactNode,
 } from 'react'
 import type { Subscription } from '@supabase/supabase-js'
-import { getSupabaseClient } from '../lib/supabase'
 import {
   getAuthErrorMessage,
   getPrototypeAuthIdentity,
@@ -14,6 +13,9 @@ import {
   updateCurrentAuthProfile,
 } from '../services/authService'
 import {
+  clearBackendAuthSession,
+  getBackendAuthIdentity,
+  getBackendAuthSession,
   identityFromSupabaseSession,
   type AuthIdentity,
 } from '../services/authAdapters'
@@ -24,8 +26,13 @@ type AuthProviderProps = {
   children: ReactNode
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 export function AuthProvider({ children }: AuthProviderProps) {
   const mode = getAuthMode()
+
   const [state, setState] = useState<AuthState>({
     mode,
     session: null,
@@ -39,6 +46,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       try {
         setState((current) => ({
           ...current,
+          mode,
+          session: null,
           user: getPrototypeAuthIdentity(),
           loading: false,
           error: null,
@@ -46,6 +55,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       } catch (error) {
         setState((current) => ({
           ...current,
+          mode,
           user: null,
           loading: false,
           error: getAuthErrorMessage(error),
@@ -54,18 +64,136 @@ export function AuthProvider({ children }: AuthProviderProps) {
       return
     }
 
+    if (mode === 'backend') {
+      let isMounted = true
+
+      async function restoreBackendSession() {
+
+        try {
+          const storedSession = getBackendAuthSession()
+
+          if (!storedSession) {
+            if (isMounted) {
+              setState({
+                mode,
+                session: null,
+                user: null,
+                loading: false,
+                error: null,
+              })
+            }
+            return
+          }
+
+          const response = await fetch(
+            `${import.meta.env.VITE_API_URL.replace(/\/+$/, '')}/auth/me`,
+            {
+              method: 'GET',
+              headers: {
+                Authorization: `Bearer ${storedSession.token}`,
+              },
+            },
+          )
+
+          const result: unknown = await response.json().catch(() => null)
+
+          if (!response.ok) {
+            if (response.status === 401) {
+              clearBackendAuthSession()
+            }
+
+            throw new Error(
+              isRecord(result) && typeof result.message === 'string'
+                ? result.message
+                : 'Sesi login sudah tidak berlaku. Silakan masuk kembali.',
+            )
+          }
+
+          if (
+            !isRecord(result) ||
+            result.status !== 'success' ||
+            !isRecord(result.user)
+          ) {
+            throw new Error('Data profil dari server tidak valid.')
+          }
+
+          const serverUser = result.user
+          const id = serverUser.id
+          const email = serverUser.email
+          const role = serverUser.role
+
+          if (
+            (typeof id !== 'string' && typeof id !== 'number') ||
+            typeof email !== 'string' ||
+            typeof role !== 'string' ||
+            !['owner', 'cashier'].includes(role.toLowerCase())
+          ) {
+            throw new Error('Data pengguna dari server tidak lengkap.')
+          }
+
+          const user: AuthIdentity = {
+            ...storedSession.user,
+            id: String(id),
+            email,
+            role: role.toLowerCase(),
+          }
+
+          // Perbarui informasi pengguna yang tersimpan tanpa mengganti nama
+          // yang diperoleh saat proses login.
+          const currentSession = getBackendAuthSession()
+          if (currentSession) {
+            window.sessionStorage.setItem(
+              'maduraa.backend.auth.v1',
+              JSON.stringify({
+                token: currentSession.token,
+                user,
+              }),
+            )
+          }
+
+          if (isMounted) {
+            setState({
+              mode,
+              session: null,
+              user,
+              loading: false,
+              error: null,
+            })
+          }
+        } catch (error) {
+          if (isMounted) {
+            setState({
+              mode,
+              session: null,
+              user: null,
+              loading: false,
+              error: getAuthErrorMessage(error),
+            })
+          }
+        }
+      }
+
+      void restoreBackendSession()
+
+      return () => {
+        isMounted = false
+      }
+    }
+
     let isMounted = true
     let authChangeVersion = 0
     let subscription: Subscription | undefined
 
     void Promise.resolve()
-      .then(() => {
+      .then(async () => {
         if (!isMounted) return null
 
+        const { getSupabaseClient } = await import('../lib/supabase')
         const supabase = getSupabaseClient()
         const authSubscription = supabase.auth.onAuthStateChange(
           (event, session) => {
             if (event !== 'INITIAL_SESSION') authChangeVersion += 1
+
             if (isMounted) {
               setState((current) => ({
                 ...current,
@@ -78,12 +206,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
             }
           },
         )
+
         subscription = authSubscription.data.subscription
         return supabase.auth.getSession()
       })
       .then((result) => {
         if (!result) return
         if (result.error) throw result.error
+
         if (isMounted && authChangeVersion === 0) {
           setState({
             mode,
@@ -113,17 +243,22 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, [mode])
 
   async function signIn(
-    username: string,
+    email: string,
     password: string,
   ): Promise<AuthIdentity> {
-    const identity = await loginUser(username, password)
-    if (mode === 'prototype') {
+    const identity = await loginUser(email, password)
+
+    if (mode === 'prototype' || mode === 'backend') {
       setState((current) => ({
         ...current,
+        mode,
+        session: null,
         user: identity,
+        loading: false,
         error: null,
       }))
     }
+
     return identity
   }
 
@@ -133,6 +268,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     password: string,
   ): Promise<boolean> {
     const hasSession = await registerUser(name, email, password)
+
     if (mode === 'prototype') {
       setState((current) => ({
         ...current,
@@ -140,11 +276,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
         error: null,
       }))
     }
+
     return hasSession
   }
 
   async function signOut(): Promise<void> {
     await signOutUser()
+
     setState((current) => ({
       ...current,
       session: null,
@@ -155,15 +293,24 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   async function updateProfileName(name: string): Promise<void> {
     await updateCurrentAuthProfile(name)
+
     if (mode === 'prototype') {
       setState((current) => ({
         ...current,
         user: getPrototypeAuthIdentity(),
         error: null,
       }))
+    } else if (mode === 'backend') {
+      setState((current) => ({
+        ...current,
+        user: getBackendAuthIdentity(),
+        error: null,
+      }))
     } else {
+      const { getSupabaseClient } = await import('../lib/supabase')
       const { data, error } = await getSupabaseClient().auth.getSession()
       if (error) throw error
+
       setState((current) => ({
         ...current,
         session: data.session,

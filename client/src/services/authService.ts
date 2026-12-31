@@ -68,9 +68,10 @@ export function getAuthErrorMessage(error: unknown): string {
     code === 'invalid_credentials' ||
     status === 401 ||
     normalizedMessage.includes('username atau kata sandi salah') ||
+    normalizedMessage.includes('email atau kata sandi salah') ||
     normalizedMessage.includes('invalid login credentials')
   ) {
-    return 'Username atau kata sandi salah. Periksa kembali data Anda.'
+    return 'Email atau kata sandi salah. Periksa kembali data Anda.'
   }
 
   if (
@@ -93,7 +94,9 @@ export function getAuthErrorMessage(error: unknown): string {
   }
 
   if (/fetch|network|connection/i.test(message)) {
-    return 'Tidak dapat terhubung ke Supabase. Periksa koneksi internet Anda.'
+  return getAuthMode() === 'backend'
+    ? 'Tidak dapat terhubung ke server backend. Periksa apakah server sedang berjalan.'
+    : 'Tidak dapat terhubung ke Supabase. Periksa koneksi internet Anda.'
   }
 
   if (message.includes('Supabase belum dikonfigurasi')) {
@@ -101,9 +104,6 @@ export function getAuthErrorMessage(error: unknown): string {
   }
 
   if (message.includes('Konfigurasi Supabase tidak valid')) {
-    return message
-  }
-  if (message.includes('Login username belum didukung')) {
     return message
   }
   if (message.includes('Sesi sementara') || message.includes('Data sesi sementara')) {
